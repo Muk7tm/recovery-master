@@ -52,6 +52,7 @@ import com.recoverymaster.app.work.ScanWorker
 private fun allPermissions(): Array<String> = buildList {
     add(Manifest.permission.READ_CONTACTS)
     add(Manifest.permission.WRITE_CONTACTS)
+    add(Manifest.permission.READ_SMS)
     add(Manifest.permission.ACCESS_FINE_LOCATION)
     add(Manifest.permission.ACCESS_COARSE_LOCATION)
     if (Build.VERSION.SDK_INT >= 33) {
@@ -182,12 +183,14 @@ private fun BackupSection(context: Context, stats: List<KindStats>, work: List<W
         }
         Spacer(Modifier.height(8.dp))
         val byKind = stats.associateBy { it.kind }
+        val smsCount = vm.prefs.smsBackedUp
+        if (smsCount > 0) Text("${Kind.label(Kind.SMS)}: $smsCount backed up", style = MaterialTheme.typography.bodyMedium)
         listOf(Kind.CONTACT, Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.WHATSAPP, Kind.WHATSAPP_EXPORT).forEach { k ->
             val s = byKind[k] ?: return@forEach
             val size = if (k == Kind.CONTACT) "" else " · " + Formatter.formatShortFileSize(context, s.bytes)
             Text("${Kind.label(k)}: ${s.done} of ${s.total} backed up$size", style = MaterialTheme.typography.bodyMedium)
         }
-        if (stats.isEmpty()) Muted("Nothing backed up yet.")
+        if (stats.isEmpty() && smsCount == 0) Muted("Nothing backed up yet.")
         Muted("Last finished: ${formatTime(vm.prefs.lastBackupAt)}")
         Spacer(Modifier.height(8.dp))
         Button(onClick = vm::backupNow, enabled = !status.running) { Text("Back up now") }
@@ -203,7 +206,7 @@ private fun backupStatus(work: List<WorkInfo>): Status {
         val done = p.getInt("done", 0)
         val total = p.getInt("total", 0)
         val phase = p.getString("phase") ?: if (BackupScheduler.TAG_SCAN in w.tags) "Scanning phone" else "Uploading"
-        return Status(if (total > 0) "$phase: $done of $total files" else "$phase…", true, done, total)
+        return Status(if (total > 0) "$phase: $done of $total" else "$phase…", true, done, total)
     }
     if (work.any { it.state == WorkInfo.State.ENQUEUED && BackupScheduler.TAG_UPLOAD in it.tags }) {
         return Status("Waiting for Wi-Fi / connection to upload", true)
@@ -217,6 +220,7 @@ private fun backupStatus(work: List<WorkInfo>): Status {
 
 private fun permissionSummary(context: Context): List<Pair<String, Boolean>> = listOf(
     "Contacts" to ScanWorker.granted(context, Manifest.permission.READ_CONTACTS),
+    "SMS messages" to ScanWorker.granted(context, Manifest.permission.READ_SMS),
     "Photos, videos & audio" to ScanWorker.hasMediaPermission(context),
     "Location" to LocationCollector.hasPermission(context),
 ) + if (Build.VERSION.SDK_INT >= 33) {

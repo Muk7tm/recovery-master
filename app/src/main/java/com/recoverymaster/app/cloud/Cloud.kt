@@ -11,6 +11,7 @@ import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
 import com.recoverymaster.app.collect.ContactRecord
 import com.recoverymaster.app.collect.PhoneNumber
+import com.recoverymaster.app.collect.SmsRecord
 import com.recoverymaster.app.collect.sha1
 import com.recoverymaster.app.data.BackupItem
 import kotlinx.coroutines.tasks.await
@@ -22,6 +23,7 @@ import java.io.OutputStream
  * Firestore
  *   users/{uid}/devices/{deviceId}                 model, last seen, last location, last backup
  *   users/{uid}/devices/{deviceId}/contacts/{id}   name, phones[], emails[]
+ *   users/{uid}/devices/{deviceId}/sms/{id}        one entry per SMS (address, body, date, type)
  *   users/{uid}/devices/{deviceId}/files/{id}      one entry per backed-up file
  *   users/{uid}/devices/{deviceId}/locations/{id}  every location logged when the app opened
  *
@@ -83,6 +85,41 @@ class Cloud(private val uid: String) {
             batch.commit().await()
         }
     }
+
+    /** Saves up to 400 messages in one write. */
+    suspend fun saveSmsBatch(deviceId: String, messages: List<SmsRecord>) {
+        require(messages.size <= 400)
+        val col = device(deviceId).collection("sms")
+        val batch = db.batch()
+        messages.forEach { m ->
+            batch.set(
+                col.document(m.id),
+                mapOf(
+                    "address" to m.address,
+                    "contactName" to m.contactName,
+                    "body" to m.body,
+                    "date" to m.date,
+                    "dateSent" to m.dateSent,
+                    "type" to m.type,
+                    "direction" to when (m.type) { 1 -> "received"; 2 -> "sent"; else -> "other" },
+                    "read" to m.read,
+                ),
+            )
+        }
+        batch.commit().await()
+    }
+
+    suspend fun sms(deviceId: String): List<SmsRecord> =
+        device(deviceId).collection("sms").get().await().documents.map { d ->
+            SmsRecord(
+                address = d.getString("address").orEmpty(),
+                body = d.getString("body").orEmpty(),
+                date = d.getLong("date") ?: 0L,
+                dateSent = d.getLong("dateSent") ?: 0L,
+                type = (d.getLong("type") ?: 1L).toInt(),
+                read = d.getBoolean("read") ?: true,
+            )
+        }
 
     /** Uploads one file and records it in Firestore. Returns the Storage path. */
     suspend fun uploadFile(deviceId: String, item: BackupItem): String {

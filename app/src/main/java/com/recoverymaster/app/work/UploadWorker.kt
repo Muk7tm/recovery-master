@@ -57,7 +57,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
         if (isStopped) return Result.retry()
 
-        val counts = ctx.app.db.items().stats().first().associate { it.kind to it.done }
+        val counts = ctx.app.db.items().stats().first().associate { it.kind to it.done } +
+            (Kind.SMS to prefs.smsBackedUp)
         try { cloud.markBackupFinished(deviceId, counts) } catch (e: Exception) { /* not critical */ }
 
         prefs.lastBackupAt = System.currentTimeMillis()

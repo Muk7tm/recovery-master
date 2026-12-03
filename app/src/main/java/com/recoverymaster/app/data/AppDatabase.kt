@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 
 object Kind {
     const val CONTACT = "CONTACT"
+    const val SMS = "SMS"
     const val IMAGE = "IMAGE"
     const val VIDEO = "VIDEO"
     const val AUDIO = "AUDIO"
@@ -24,6 +25,7 @@ object Kind {
 
     fun label(kind: String) = when (kind) {
         CONTACT -> "Contacts"
+        SMS -> "SMS messages"
         IMAGE -> "Photos"
         VIDEO -> "Videos"
         AUDIO -> "Audio"

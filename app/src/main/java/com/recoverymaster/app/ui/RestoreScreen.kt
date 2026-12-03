@@ -1,5 +1,6 @@
 package com.recoverymaster.app.ui
 
+import android.app.role.RoleManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,6 +27,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -34,9 +37,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import com.recoverymaster.app.MainViewModel
+import com.recoverymaster.app.openDefaultAppsSettings
+import com.recoverymaster.app.restore.SmsRestorer
 import com.recoverymaster.app.cloud.DeviceSummary
 import com.recoverymaster.app.collect.WhatsAppCollector
 import com.recoverymaster.app.data.Kind
@@ -48,6 +55,11 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.loadDevices() }
     val restoreWork by vm.restoreWork.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
+    val isDefaultSms = remember(resumeTick, restoreWork) { SmsRestorer.isDefaultSmsApp(context) }
+    val restoreRunning = restoreWork.any { !it.state.isFinished }
 
     Scaffold { pad ->
         Column(
@@ -58,6 +70,13 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Text("Restore & find my phone", style = MaterialTheme.typography.titleLarge)
             }
             RestoreProgress(restoreWork)
+            if (isDefaultSms && !restoreRunning) {
+                Section("Switch your messaging app back") {
+                    Text("Recovery Master is still your default SMS app. Set your normal messaging app (e.g. Messages) back as the default so you can send and receive messages normally.")
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { openDefaultAppsSettings(context) }) { Text("Open default apps") }
+                }
+            }
 
             when {
                 vm.devicesLoading -> Row(Modifier.padding(16.dp)) { CircularProgressIndicator() }
@@ -70,7 +89,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
                     isThisPhone = d.id == vm.prefs.deviceId,
                     expanded = selected == d.id,
                     onToggle = { selected = if (selected == d.id) null else d.id },
-                    onRestore = { contacts, media, waTree -> vm.startRestore(d.id, contacts, media, waTree) },
+                    onRestore = { contacts, sms, media, waTree -> vm.startRestore(d.id, contacts, sms, media, waTree) },
                 )
             }
             OutlinedButton(onClick = vm::loadDevices, modifier = Modifier.padding(vertical = 8.dp)) { Text("Refresh") }
@@ -106,7 +125,7 @@ private fun DeviceCard(
     isThisPhone: Boolean,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onRestore: (Boolean, Boolean, Uri?) -> Unit,
+    onRestore: (Boolean, Boolean, Boolean, Uri?) -> Unit,
 ) {
     val context = LocalContext.current
     Section(d.model + if (isThisPhone) "  (this phone)" else "") {
@@ -136,8 +155,10 @@ private fun DeviceCard(
 }
 
 @Composable
-private fun RestoreOptions(onCancel: () -> Unit, onRestore: (Boolean, Boolean, Uri?) -> Unit) {
+private fun RestoreOptions(onCancel: () -> Unit, onRestore: (Boolean, Boolean, Boolean, Uri?) -> Unit) {
+    val context = LocalContext.current
     var contacts by rememberSaveable { mutableStateOf(true) }
+    var sms by rememberSaveable { mutableStateOf(true) }
     var media by rememberSaveable { mutableStateOf(true) }
     var whatsapp by rememberSaveable { mutableStateOf(false) }
     var waFolder by rememberSaveable { mutableStateOf<String?>(null) }
@@ -145,7 +166,20 @@ private fun RestoreOptions(onCancel: () -> Unit, onRestore: (Boolean, Boolean, U
         waFolder = uri?.toString()
     }
 
+    fun start(withSms: Boolean) {
+        onRestore(contacts, withSms, media, if (whatsapp) waFolder?.let(Uri::parse) else null)
+        onCancel()
+    }
+    // Android only lets the default SMS app write messages, so ask to become it first.
+    val smsRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        start(withSms = SmsRestorer.isDefaultSmsApp(context))
+    }
+
     CheckRow("Contacts", contacts) { contacts = it }
+    CheckRow("SMS messages", sms) { sms = it }
+    if (sms && !SmsRestorer.isDefaultSmsApp(context)) {
+        Muted("Android will ask to make Recovery Master your default SMS app. That's needed to write messages back. Switch to your normal messaging app again when the restore is done.")
+    }
     CheckRow("Photos, videos, audio & exported chats", media) { media = it }
     CheckRow("WhatsApp folder (chat backup + media)", whatsapp) { whatsapp = it }
     if (whatsapp) {
@@ -161,8 +195,15 @@ private fun RestoreOptions(onCancel: () -> Unit, onRestore: (Boolean, Boolean, U
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
-            enabled = (contacts || media || whatsapp) && (!whatsapp || waFolder != null),
-            onClick = { onRestore(contacts, media, if (whatsapp) waFolder?.let(Uri::parse) else null); onCancel() },
+            enabled = (contacts || sms || media || whatsapp) && (!whatsapp || waFolder != null),
+            onClick = {
+                if (sms && !SmsRestorer.isDefaultSmsApp(context)) {
+                    val rm = context.getSystemService(RoleManager::class.java)
+                    smsRole.launch(rm.createRequestRoleIntent(RoleManager.ROLE_SMS))
+                } else {
+                    start(withSms = sms)
+                }
+            },
         ) { Text("Start restore") }
         TextButton(onClick = onCancel) { Text("Cancel") }
     }

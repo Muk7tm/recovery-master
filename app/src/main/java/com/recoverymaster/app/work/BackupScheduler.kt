@@ -47,6 +47,7 @@ object BackupScheduler {
         context: Context,
         fromDeviceId: String,
         contacts: Boolean,
+        sms: Boolean,
         media: Boolean,
         whatsAppTreeUri: String?,
     ) {
@@ -56,6 +57,7 @@ object BackupScheduler {
                 workDataOf(
                     RestoreWorker.DEVICE to fromDeviceId,
                     RestoreWorker.CONTACTS to contacts,
+                    RestoreWorker.SMS to sms,
                     RestoreWorker.MEDIA to media,
                     RestoreWorker.WHATSAPP_TREE to whatsAppTreeUri,
                 )

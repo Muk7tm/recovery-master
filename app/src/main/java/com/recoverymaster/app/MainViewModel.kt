@@ -87,6 +87,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         openHandled = false
         // Forget what was uploaded for this account so another account starts clean.
         prefs.initialBackupDone = false
+        prefs.smsLastId = 0
+        prefs.smsBackedUp = 0
         viewModelScope.launch(Dispatchers.IO) { ctx.app.db.clearAllTables() }
     }
 
@@ -160,12 +162,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startRestore(deviceId: String, contacts: Boolean, media: Boolean, whatsAppTree: Uri?) {
+    fun startRestore(deviceId: String, contacts: Boolean, sms: Boolean, media: Boolean, whatsAppTree: Uri?) {
         whatsAppTree?.let {
             ctx.contentResolver.takePersistableUriPermission(
                 it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
         }
-        BackupScheduler.startRestore(ctx, deviceId, contacts, media, whatsAppTree?.toString())
+        BackupScheduler.startRestore(ctx, deviceId, contacts, sms, media, whatsAppTree?.toString())
     }
 }

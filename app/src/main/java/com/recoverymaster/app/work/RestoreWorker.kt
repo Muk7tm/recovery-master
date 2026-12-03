@@ -10,6 +10,7 @@ import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.data.Kind
 import com.recoverymaster.app.restore.ContactsRestorer
 import com.recoverymaster.app.restore.MediaRestorer
+import com.recoverymaster.app.restore.SmsRestorer
 import com.recoverymaster.app.restore.WhatsAppRestorer
 import kotlinx.coroutines.CancellationException
 
@@ -28,6 +29,18 @@ class RestoreWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             setProgress(workDataOf("phase" to "Restoring contacts"))
             val added = ContactsRestorer.restore(ctx, cloud.contacts(deviceId))
             summary += "$added contacts added"
+        }
+
+        if (inputData.getBoolean(SMS, false)) {
+            if (SmsRestorer.isDefaultSmsApp(ctx)) {
+                setProgress(workDataOf("phase" to "Restoring SMS"))
+                val added = SmsRestorer.restore(ctx, cloud.sms(deviceId)) { done, total ->
+                    setProgress(workDataOf("phase" to "Restoring SMS", "done" to done, "total" to total))
+                }
+                summary += "$added SMS added"
+            } else {
+                summary += "SMS skipped (Recovery Master was not the default SMS app)"
+            }
         }
 
         val wantMedia = inputData.getBoolean(MEDIA, false)
@@ -69,6 +82,7 @@ class RestoreWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     companion object {
         const val DEVICE = "device"
         const val CONTACTS = "contacts"
+        const val SMS = "sms"
         const val MEDIA = "media"
         const val WHATSAPP_TREE = "whatsapp_tree"
         const val SUMMARY = "summary"

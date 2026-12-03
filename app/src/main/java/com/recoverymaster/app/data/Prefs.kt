@@ -44,6 +44,15 @@ class Prefs(private val context: Context) {
         get() = sp.getString("whatsapp_tree", null)
         set(v) = sp.edit().putString("whatsapp_tree", v).apply()
 
+    /** Highest local SMS id already uploaded; only newer messages are sent next time. */
+    var smsLastId: Long
+        get() = sp.getLong("sms_last_id", 0L)
+        set(v) = sp.edit().putLong("sms_last_id", v).apply()
+
+    var smsBackedUp: Int
+        get() = sp.getInt("sms_count", 0)
+        set(v) = sp.edit().putInt("sms_count", v).apply()
+
     var lastBackupAt: Long
         get() = sp.getLong("last_backup_at", 0L)
         set(v) = sp.edit().putLong("last_backup_at", v).apply()

@@ -15,6 +15,7 @@ import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.collect.ContactsCollector
 import com.recoverymaster.app.collect.FileCandidate
 import com.recoverymaster.app.collect.MediaCollector
+import com.recoverymaster.app.collect.SmsCollector
 import com.recoverymaster.app.collect.WhatsAppCollector
 import com.recoverymaster.app.data.BackupItem
 import com.recoverymaster.app.data.Kind
@@ -66,7 +67,24 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
         }
 
-        // 2. Files: find them, then queue only the new/changed ones.
+        // 2. SMS: upload everything newer than the last message already sent.
+        if (granted(ctx, Manifest.permission.READ_SMS)) {
+            val messages = SmsCollector.collect(ctx, prefs.smsLastId)
+            var sent = 0
+            for (chunk in messages.chunked(400)) {
+                setProgress(workDataOf("phase" to "Backing up SMS", "done" to sent, "total" to messages.size))
+                try {
+                    cloud.saveSmsBatch(deviceId, chunk)
+                } catch (e: Exception) {
+                    return Result.retry() // resumes from the last saved chunk
+                }
+                sent += chunk.size
+                prefs.smsLastId = chunk.last().localId
+                prefs.smsBackedUp = prefs.smsBackedUp + chunk.size
+            }
+        }
+
+        // 3. Files: find them, then queue only the new/changed ones.
         setProgress(workDataOf("phase" to "Looking for photos, videos and audio"))
         val found = ArrayList<FileCandidate>()
         val waTree = prefs.whatsAppTreeUri
