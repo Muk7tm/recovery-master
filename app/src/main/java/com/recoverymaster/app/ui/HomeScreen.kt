@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -38,10 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -51,8 +47,6 @@ import androidx.work.WorkInfo
 import com.recoverymaster.app.MainViewModel
 import com.recoverymaster.app.collect.LocationCollector
 import com.recoverymaster.app.collect.StorageAccess
-import com.recoverymaster.app.collect.WhatsAppCollector
-import com.recoverymaster.app.data.BackupKey
 import com.recoverymaster.app.data.Kind
 import com.recoverymaster.app.data.KindStats
 import com.recoverymaster.app.work.BackupScheduler
@@ -127,7 +121,6 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
             }
 
             BackupSection(context, stats, work, vm)
-            vm.backupKey?.let { BackupKeySection(it) }
 
             if (!everythingGranted) {
                 Section("Finish turning on access") {
@@ -180,8 +173,7 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                         title = { Text("Disconnect this phone?") },
                         text = {
                             Text(
-                                "Backups stop on this phone and the app closes. Your data stays in the cloud. " +
-                                    "Make sure you have your backup key: you need it to connect again."
+                                "Backups stop on this phone and the app closes. Your data stays in the cloud. "
                             )
                         },
                         confirmButton = {
@@ -196,34 +188,6 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(24.dp))
-        }
-    }
-}
-
-@Composable
-private fun BackupKeySection(key: String) {
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    val formatted = BackupKey.format(key)
-    Section("Your backup key") {
-        SelectionContainer {
-            Text(formatted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
-        }
-        Spacer(Modifier.height(4.dp))
-        Muted(
-            "This key is the lock on your backup, instead of an account. Keep a copy off this phone " +
-                "(e.g. email it to yourself). You type it in after a factory reset. If you lose it, it is " +
-                "shown in the Firebase console under Firestore › backups."
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(formatted)) }) { Text("Copy") }
-            OutlinedButton(onClick = {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_SUBJECT, "Recovery Master backup key")
-                    .putExtra(Intent.EXTRA_TEXT, "Recovery Master backup key: $formatted")
-                context.startActivity(Intent.createChooser(send, "Save backup key"))
-            }) { Text("Share / save") }
         }
     }
 }

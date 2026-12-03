@@ -27,8 +27,8 @@ class ShareReceiverActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!app.cloudReady || app.prefs.backupKey == null) {
-            Toast.makeText(this, "Open Recovery Master and set it up first", Toast.LENGTH_LONG).show()
+        if (!app.cloudReady) {
+            Toast.makeText(this, "This build of Recovery Master has no database set up", Toast.LENGTH_LONG).show()
             finish()
             return
         }

@@ -16,11 +16,10 @@ import java.io.FileNotFoundException
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val key = applicationContext.app.prefs.backupKey ?: return Result.failure()
         val ctx = applicationContext
         val prefs = ctx.app.prefs
         val dao = ctx.app.db.items()
-        val cloud = Cloud(key)
+        val cloud = Cloud()
         val deviceId = prefs.deviceId
 
         dao.resetFailed()

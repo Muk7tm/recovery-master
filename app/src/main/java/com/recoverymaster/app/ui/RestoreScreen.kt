@@ -21,7 +21,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,21 +71,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             RestoreProgress(restoreWork)
 
-            // Restoring the same phone uses its own key automatically. After a factory reset
-            // (a new key), type the old phone's key here to see its backup.
-            Section("Backup key") {
-                var keyInput by rememberSaveable { mutableStateOf(vm.restoreKey ?: "") }
-                Muted("Viewing backups under this key. To restore a different phone, paste its key and tap Load.")
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = keyInput, onValueChange = { keyInput = it },
-                    label = { Text("Backup key") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                vm.restoreKeyError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { vm.useRestoreKey(keyInput) }, enabled = keyInput.isNotBlank()) { Text("Load") }
-            }
+            Muted("Every phone that has backed up is listed below. After a factory reset, pick your old phone (it is not marked \"this phone\").")
 
             if (isDefaultSms && !restoreRunning) {
                 Section("Switch your messaging app back") {
@@ -99,7 +84,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
             when {
                 vm.devicesLoading -> Row(Modifier.padding(16.dp)) { CircularProgressIndicator() }
                 vm.devicesError != null -> Text("Could not load: ${vm.devicesError}", color = MaterialTheme.colorScheme.error)
-                vm.devices.isEmpty() -> Muted("No backups under this key yet.")
+                vm.devices.isEmpty() -> Muted("No backups yet.")
             }
             vm.devices.forEach { d ->
                 DeviceCard(

@@ -7,13 +7,12 @@ package com.recoverymaster.app.cloud
  *   PROJECT_URL  – Settings › API › Project URL        e.g. https://abcdefgh.supabase.co
  *   ANON_KEY     – Settings › API › Project API keys › anon public
  *
- * The anon key is meant to be public (it ships in the app). Your data is protected by
- * the backup key: the database's security policy only returns rows to a request that
- * carries the matching key, and the key is never listed anywhere.
+ * The database is open to this anon key (single-owner setup, see supabase/schema.sql),
+ * so anyone holding this APK, or the key inside it, can read the backups. Don't share it.
  */
 object SupabaseConfig {
-    const val PROJECT_URL = "https://YOUR_PROJECT.supabase.co"
-    const val ANON_KEY = "YOUR_ANON_PUBLIC_KEY"
+    const val PROJECT_URL = "https://gvlcptubpvjqgbwntuaw.supabase.co"
+    const val ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd2bGNwdHVicHZqcWdid250dWF3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyOTIxMDgsImV4cCI6MjExMTg2ODEwOH0.paexoLD6LTlNqeCBNK3ODuNwzCUBehhZOX_mnUVI93I"
 
     const val BUCKET = "backups"
 

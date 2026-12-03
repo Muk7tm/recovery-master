@@ -17,10 +17,9 @@ import kotlinx.coroutines.CancellationException
 class RestoreWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val key = inputData.getString(KEY) ?: applicationContext.app.prefs.backupKey ?: return Result.failure()
         val deviceId = inputData.getString(DEVICE) ?: return Result.failure()
         val ctx = applicationContext
-        val cloud = Cloud(key)
+        val cloud = Cloud()
         val summary = mutableListOf<String>()
 
         trySetForeground(Notifications.RESTORE_ID, "Restoring your backup", "Starting…")
@@ -81,7 +80,6 @@ class RestoreWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     companion object {
         const val DEVICE = "device"
-        const val KEY = "key"
         const val CONTACTS = "contacts"
         const val SMS = "sms"
         const val MEDIA = "media"

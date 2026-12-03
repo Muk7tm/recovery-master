@@ -15,7 +15,7 @@ The database is **built into the app** — there is no connect screen and nothin
 | WhatsApp chats as text | WhatsApp › chat › ⋮ › More › Export chat › **Save to Recovery Master** | `Download/RecoveryMaster/WhatsApp chats/` |
 | Location | Logged every time the app is opened | Shown under **Restore & find my phone**, and in the Supabase dashboard |
 
-**No account to sign into.** On first launch the app makes a random 32-character **backup key** and uses it to sign itself into your Supabase project automatically. Your data is isolated by that key, and it can't be read or found without it. Save the key (the app offers to) — you type it in to restore after a reset. Lost it? It is also the login email prefix shown under Authentication in the Supabase dashboard.
+**No account, no password, no key.** The database is open to the app and to you in the Supabase dashboard. Each phone's data is grouped by a device id; after a factory reset you just pick your old phone from the list.
 
 ## Limits
 
@@ -23,15 +23,14 @@ The database is **built into the app** — there is no connect screen and nothin
 - **All files access.** This is what lets the app read the WhatsApp folder automatically. You turn it on once (the app opens the right settings screen). If you skip it, everything else still backs up; only the WhatsApp chat-backup file is left out.
 - **SMS restore** needs Recovery Master to be the default SMS app for a few minutes (Android rule). The app guides you and reminds you to switch back.
 - **Storage size.** Supabase's free tier includes about **1 GB** of file storage. Contacts, SMS and locations are tiny, but photos and videos are not — a phone full of media can exceed 1 GB, and uploads stop when the free limit is hit. Supabase has paid tiers if you need more; or keep All files access off and rely on your gallery for media.
-- **Privacy.** Your data is protected by the backup key (your login) and the security policy. It is not end-to-end encrypted, so Supabase can technically access it.
+- **Privacy.** The database is deliberately left open, because you are its only user. Anyone who gets the APK, or the anon key inside it, can read and change the backups, so **don't share the APK** or post `SupabaseConfig.kt` publicly. Nothing is end-to-end encrypted.
 
 ## Setup (once, about 10 minutes)
 
 ### 1. Create your Supabase project
 1. Go to <https://supabase.com> → sign in → **New project**. Choose a name and a strong database password (you won't need it again). No credit card.
-2. When it's ready, open **SQL Editor** → **New query** → paste the whole of [`supabase/schema.sql`](supabase/schema.sql) → **Run**. This creates the tables, the security policy and the private `backups` storage bucket.
-3. **Authentication → Sign In / Providers → Email**: turn **Confirm email OFF** and **Save**. (The app signs itself in with the backup key; there is no inbox to confirm from.)
-4. **Project Settings → API**: copy the **Project URL** and the **anon public** key.
+2. When it's ready, open **SQL Editor** → **New query** → paste the whole of [`supabase/schema.sql`](supabase/schema.sql) → **Run**. This creates the tables and the `backups` storage bucket, open to the app. (Running it again wipes the tables, so do it only once, before you have data.)
+3. **Project Settings → API**: copy the **Project URL** and the **anon public** key.
 
 ### 2. Build the app with your project baked in
 **GitHub (works from your phone):**
@@ -45,13 +44,12 @@ The database is **built into the app** — there is no connect screen and nothin
 
 ### 3. Use it
 1. Install the APK (if Play Protect blocks it, see below).
-2. Open it — it creates your backup key automatically and shows it. Tap **Share / save** and keep a copy somewhere off the phone.
-3. **Allow** the permissions, then turn on **All files access** when it opens that screen. That's the last tap — it now backs up on its own.
+2. Open it and **Allow** the permissions, then turn on **All files access** when it opens that screen. That's the last tap — it now backs up on its own.
 
 ### After a factory reset
 1. Install the app (same build, or rebuild with the same secrets).
-2. Open **Restore & find my phone** → under **Backup key**, paste your saved key → **Load**.
-3. Pick your old phone → **Restore from this phone**. For SMS, accept the default-SMS-app prompt and switch back after. For WhatsApp, install WhatsApp first (don't open it), pick its folder, restore, then open WhatsApp and tap Restore.
+2. Open **Restore & find my phone**. Every phone that has ever backed up is listed.
+3. Pick your old phone (the one *not* marked "this phone") → **Restore from this phone**. For SMS, accept the default-SMS-app prompt and switch back after. For WhatsApp, install WhatsApp first (don't open it), pick its folder, restore, then open WhatsApp and tap Restore.
 
 ## If installing is blocked
 
@@ -64,7 +62,7 @@ The database is **built into the app** — there is no connect screen and nothin
 In the Supabase dashboard (<https://supabase.com>, your project):
 - **Table editor** → `contacts`, `sms`, `locations`: your data in tables you can filter and export to CSV.
 - **Storage** → `backups`: your files, plus `readable/contacts.vcf` (import into Google Contacts) and `readable/messages.csv` (opens in Sheets/Excel). Each file has a Download button.
-- Each account's rows and files are tagged with its user id (**Authentication** lists the accounts; the email prefix is your backup key).
+- Everything is grouped by `device_id` (one per phone; a factory-reset phone gets a new one). Files are in Storage under `backups/<device_id>/`.
 
 ## Project layout
 

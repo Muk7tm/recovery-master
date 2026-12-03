@@ -28,107 +28,40 @@ import java.io.OutputStream
 import java.util.concurrent.TimeUnit
 
 /**
- * Talks to Supabase over its REST API, with no setup screen: the project URL and key are
- * compiled into the app (see [SupabaseConfig]).
- *
- * There is no account to create by hand. The backup key doubles as a login: the app signs
- * itself in with it automatically, so every launch is silent. Supabase's row-level security
- * then isolates each account's data by its user id, so one backup can't see another, and
- * nothing is readable without the key.
- *
- * Tables (see supabase/schema.sql): devices, contacts, sms, files, locations.
- * Storage bucket `backups`, objects at {userId}/{deviceId}/{kind}/{id}_{name}.
+ * Talks to Supabase over its REST API. The project URL and anon key are compiled in (see
+ * [SupabaseConfig]), so there is no setup screen, no login and no backup key. The
+ * database is open to the app; each phone's data is grouped by its device id.
  */
-class Cloud(private val key: String) {
+class Cloud {
 
-    private var accessToken: String? = null
-    private var refreshToken: String? = null
-    private var userId: String? = null
-
-    private val email get() = "${key.lowercase()}@recoverymaster.app"
-
-    /** Signs in with the backup key; [create] makes the account the first time (during backup). */
-    private suspend fun ensureSession(create: Boolean) {
-        if (accessToken != null) return
-        if (!SupabaseConfig.isSet) throw IOException("No database configured in this build.")
-        // Try to sign in first; only sign up if that fails and we're allowed to create.
-        val signedIn = auth("token?grant_type=password", JSONObject().put("email", email).put("password", key), expectSession = false)
-        if (signedIn != null) { store(signedIn); return }
-        if (!create) throw IOException("No backup found for this key.")
-        val signedUp = auth("signup", JSONObject().put("email", email).put("password", key), expectSession = true)
-            ?: throw IOException("Could not create the backup. In Supabase, turn OFF Authentication > Sign In / Providers > 'Confirm email'.")
-        store(signedUp)
-    }
-
-    private fun store(session: JSONObject) {
-        accessToken = session.optString("access_token").ifEmpty { null }
-        refreshToken = session.optString("refresh_token").ifEmpty { null }
-        userId = session.optJSONObject("user")?.optString("id")
-            ?: session.optString("user_id").ifEmpty { null }
-    }
-
-    private suspend fun auth(path: String, body: JSONObject, expectSession: Boolean): JSONObject? = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("${SupabaseConfig.PROJECT_URL}/auth/v1/$path")
-            .addHeader("apikey", SupabaseConfig.ANON_KEY)
-            .addHeader("Content-Type", "application/json")
-            .post(body.toString().toRequestBody(JSON)).build()
-        client.newCall(req).execute().use { resp ->
-            val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) return@withContext null
-            val json = JSONObject(text)
-            // signup with email-confirmation on returns a user but no token: treat as failure.
-            if (expectSession && json.optString("access_token").isEmpty()) return@withContext null
-            json
-        }
-    }
-
-    private suspend fun refresh() {
-        val rt = refreshToken ?: return
-        accessToken = null
-        auth("token?grant_type=refresh_token", JSONObject().put("refresh_token", rt), expectSession = true)?.let { store(it) }
-    }
-
-    private fun authHeaders() = Headers.Builder()
+    private val headers = Headers.Builder()
         .add("apikey", SupabaseConfig.ANON_KEY)
-        .add("Authorization", "Bearer ${accessToken!!}")
+        .add("Authorization", "Bearer ${SupabaseConfig.ANON_KEY}")
         .build()
-
-    // ---- REST helpers (retry once on an expired token) ----
 
     private fun rest(path: String) = "${SupabaseConfig.restUrl}/$path"
 
-    private suspend fun execRetrying(build: () -> Request, what: String): okhttp3.Response = withContext(Dispatchers.IO) {
-        var resp = client.newCall(build()).execute()
-        if (resp.code == 401) { resp.close(); refresh(); resp = client.newCall(build()).execute() }
-        if (!resp.isSuccessful) {
-            val msg = resp.body?.string().orEmpty().take(200); resp.close()
-            throw IOException("$what failed (${resp.code}): $msg")
-        }
-        resp
-    }
-
-    private suspend fun postRows(table: String, onConflict: String?, rows: JSONArray, create: Boolean = true) {
-        ensureSession(create)
+    private suspend fun postRows(table: String, onConflict: String?, rows: JSONArray) = withContext(Dispatchers.IO) {
         val url = rest(table) + if (onConflict != null) "?on_conflict=$onConflict" else ""
-        execRetrying({
-            Request.Builder().url(url).headers(authHeaders())
-                .addHeader("Content-Type", "application/json")
-                .addHeader("Prefer", if (onConflict != null) "resolution=merge-duplicates,return=minimal" else "return=minimal")
-                .post(rows.toString().toRequestBody(JSON)).build()
-        }, "write $table").close()
+        val req = Request.Builder().url(url).headers(headers)
+            .addHeader("Content-Type", "application/json")
+            .addHeader("Prefer", if (onConflict != null) "resolution=merge-duplicates,return=minimal" else "return=minimal")
+            .post(rows.toString().toRequestBody(JSON)).build()
+        client.newCall(req).execute().use { check(it, "write $table") }
     }
 
-    private suspend fun getRows(table: String, query: String, create: Boolean = false): JSONArray {
-        ensureSession(create)
-        val resp = execRetrying({ Request.Builder().url(rest("$table?$query")).headers(authHeaders()).get().build() }, "read $table")
-        return resp.use { JSONArray(it.body!!.string()) }
+    private suspend fun getRows(table: String, query: String): JSONArray = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(rest("$table?$query")).headers(headers).get().build()
+        client.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("read $table failed (${resp.code}): ${body.take(200)}")
+            JSONArray(body)
+        }
     }
 
     // ---- device + location ----
 
-    suspend fun exists(): Boolean = try { ensureSession(create = false); true } catch (e: IOException) { false }
-
-    suspend fun registerDevice(deviceId: String) = postRows("devices", "owner,device_id", jsonArr(deviceRow(deviceId)))
+    suspend fun registerDevice(deviceId: String) = postRows("devices", "device_id", jsonArr(deviceRow(deviceId)))
 
     private fun deviceRow(deviceId: String, extra: JSONObject.() -> Unit = {}) = JSONObject().apply {
         put("device_id", deviceId)
@@ -143,14 +76,14 @@ class Cloud(private val key: String) {
             put("device_id", deviceId); put("lat", loc.latitude); put("lng", loc.longitude)
             put("accuracy", loc.accuracy.toDouble()); put("time", loc.time)
         }))
-        postRows("devices", "owner,device_id", jsonArr(deviceRow(deviceId) {
+        postRows("devices", "device_id", jsonArr(deviceRow(deviceId) {
             put("last_lat", loc.latitude); put("last_lng", loc.longitude)
             put("last_accuracy", loc.accuracy.toDouble()); put("last_location_time", loc.time)
         }))
     }
 
     suspend fun markBackupFinished(deviceId: String, counts: Map<String, Int>) {
-        postRows("devices", "owner,device_id", jsonArr(deviceRow(deviceId) {
+        postRows("devices", "device_id", jsonArr(deviceRow(deviceId) {
             put("last_backup", nowIso()); put("counts", JSONObject(counts as Map<*, *>))
         }))
     }
@@ -169,15 +102,14 @@ class Cloud(private val key: String) {
                     put("emails", JSONArray(c.emails))
                 })
             }
-            postRows("contacts", "owner,device_id,contact_id", arr)
+            postRows("contacts", "device_id,contact_id", arr)
         }
     }
 
     suspend fun contacts(deviceId: String): List<ContactRecord> =
         getRows("contacts", "device_id=eq.$deviceId&select=contact_id,name,phones,emails").map { o ->
             ContactRecord(
-                key = o.optString("contact_id"),
-                name = o.optString("name"),
+                key = o.optString("contact_id"), name = o.optString("name"),
                 phones = o.optJSONArray("phones")?.objects()?.map {
                     PhoneNumber(it.optString("number"), it.optInt("type"), it.optString("label"))
                 }.orEmpty().filter { it.number.isNotBlank() },
@@ -199,7 +131,7 @@ class Cloud(private val key: String) {
                 put("read", m.read)
             })
         }
-        postRows("sms", "owner,device_id,msg_id", arr)
+        postRows("sms", "device_id,msg_id", arr)
     }
 
     suspend fun sms(deviceId: String): List<SmsRecord> =
@@ -215,12 +147,11 @@ class Cloud(private val key: String) {
     // ---- files ----
 
     suspend fun uploadFile(deviceId: String, item: BackupItem): String {
-        ensureSession(create = true)
         val id = sha1(item.key)
         val safeName = item.displayName.replace(Regex("""[\\/#?%\s]"""), "_").take(120)
-        val path = "$userId/$deviceId/${item.kind.lowercase()}/${id}_$safeName"
+        val path = "$deviceId/${item.kind.lowercase()}/${id}_$safeName"
         uploadToStorage(path, Uri.parse(item.sourceUri), item.mime)
-        postRows("files", "owner,device_id,item_key", jsonArr(JSONObject().apply {
+        postRows("files", "device_id,item_key", jsonArr(JSONObject().apply {
             put("device_id", deviceId); put("item_key", item.key); put("kind", item.kind)
             put("name", item.displayName); put("relative_path", item.relativePath)
             put("size", item.size); put("modified", item.modified); put("date_taken", item.dateTaken)
@@ -229,10 +160,8 @@ class Cloud(private val key: String) {
         return path
     }
 
-    suspend fun uploadReadable(deviceId: String, file: File, mime: String) {
-        ensureSession(create = true)
-        uploadToStorage("$userId/$deviceId/readable/${file.name}", Uri.fromFile(file), mime)
-    }
+    suspend fun uploadReadable(deviceId: String, file: File, mime: String) =
+        uploadToStorage("$deviceId/readable/${file.name}", Uri.fromFile(file), mime)
 
     suspend fun remoteFingerprints(deviceId: String): Map<String, String> =
         getRows("files", "device_id=eq.$deviceId&select=item_key,fingerprint")
@@ -250,21 +179,20 @@ class Cloud(private val key: String) {
 
     // ---- storage ----
 
-    private suspend fun uploadToStorage(path: String, uri: Uri, mime: String?) {
-        execRetrying({
-            Request.Builder().url("${SupabaseConfig.storageUrl}/object/${SupabaseConfig.BUCKET}/$path")
-                .headers(authHeaders()).addHeader("x-upsert", "true")
-                .post(uriBody(uri, mime)).build()
-        }, "upload file").close()
+    private suspend fun uploadToStorage(path: String, uri: Uri, mime: String?) = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("${SupabaseConfig.storageUrl}/object/${SupabaseConfig.BUCKET}/$path")
+            .headers(headers).addHeader("x-upsert", "true").post(uriBody(uri, mime)).build()
+        client.newCall(req).execute().use { check(it, "upload file") }
     }
 
-    suspend fun download(storagePath: String, out: OutputStream) {
-        ensureSession(create = false)
-        val resp = execRetrying({
-            Request.Builder().url("${SupabaseConfig.storageUrl}/object/authenticated/${SupabaseConfig.BUCKET}/$storagePath")
-                .headers(authHeaders()).get().build()
-        }, "download")
-        resp.use { it.body!!.byteStream().use { input -> input.copyTo(out, 256 * 1024) } }
+    suspend fun download(storagePath: String, out: OutputStream) = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("${SupabaseConfig.storageUrl}/object/${SupabaseConfig.BUCKET}/$storagePath")
+            .headers(headers).get().build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("download failed (${resp.code})")
+            resp.body!!.byteStream().use { it.copyTo(out, 256 * 1024) }
+        }
+        Unit
     }
 
     private fun uriBody(uri: Uri, mime: String?): RequestBody = object : RequestBody() {
@@ -296,12 +224,13 @@ class Cloud(private val key: String) {
         lateinit var appContext: Context
 
         private val client = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
-            .writeTimeout(0, TimeUnit.SECONDS)
-            .callTimeout(0, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
+            .connectTimeout(30, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS)
+            .writeTimeout(0, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true).build()
+
+        private fun check(resp: okhttp3.Response, what: String) {
+            if (!resp.isSuccessful) throw IOException("$what failed (${resp.code}): ${resp.body?.string().orEmpty().take(200)}")
+        }
     }
 }
 
