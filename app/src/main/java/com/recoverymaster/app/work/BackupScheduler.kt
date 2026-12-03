@@ -50,6 +50,7 @@ object BackupScheduler {
         sms: Boolean,
         media: Boolean,
         whatsAppTreeUri: String?,
+        restoreKey: String? = null,
     ) {
         val req = OneTimeWorkRequestBuilder<RestoreWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -60,6 +61,7 @@ object BackupScheduler {
                     RestoreWorker.SMS to sms,
                     RestoreWorker.MEDIA to media,
                     RestoreWorker.WHATSAPP_TREE to whatsAppTreeUri,
+                    RestoreWorker.KEY to restoreKey,
                 )
             )
             .build()

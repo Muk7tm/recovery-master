@@ -27,7 +27,7 @@ class ShareReceiverActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!app.firebaseConfigured || app.prefs.backupKey == null) {
+        if (!app.cloudReady || app.prefs.backupKey == null) {
             Toast.makeText(this, "Open Recovery Master and set it up first", Toast.LENGTH_LONG).show()
             finish()
             return

@@ -1,261 +1,328 @@
 package com.recoverymaster.app.cloud
 
+import android.content.Context
 import android.location.Location
 import android.net.Uri
 import android.os.Build
-import com.google.firebase.firestore.DocumentReference
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
-import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageMetadata
 import com.recoverymaster.app.collect.ContactRecord
 import com.recoverymaster.app.collect.PhoneNumber
 import com.recoverymaster.app.collect.SmsRecord
 import com.recoverymaster.app.collect.sha1
 import com.recoverymaster.app.data.BackupItem
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import okio.source
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.TimeUnit
 
 /**
- * Layout in the cloud. {key} is the backup key; nothing can be read without it.
+ * Talks to Supabase over its REST API, with no setup screen: the project URL and key are
+ * compiled into the app (see [SupabaseConfig]).
  *
- * Firestore
- *   backups/{key}                                     created / last activity
- *   backups/{key}/devices/{deviceId}                  model, last seen, last location, last backup
- *   backups/{key}/devices/{deviceId}/contacts/{id}    name, phones[], emails[]
- *   backups/{key}/devices/{deviceId}/sms/{id}         one entry per SMS (number, contact, text, date)
- *   backups/{key}/devices/{deviceId}/files/{id}       one entry per backed-up file
- *   backups/{key}/devices/{deviceId}/locations/{id}   every location logged when the app opened
+ * There is no account to create by hand. The backup key doubles as a login: the app signs
+ * itself in with it automatically, so every launch is silent. Supabase's row-level security
+ * then isolates each account's data by its user id, so one backup can't see another, and
+ * nothing is readable without the key.
  *
- * Storage
- *   backups/{key}/devices/{deviceId}/{kind}/{id}_{file name}
- *   backups/{key}/devices/{deviceId}/readable/contacts.vcf, messages.csv
+ * Tables (see supabase/schema.sql): devices, contacts, sms, files, locations.
+ * Storage bucket `backups`, objects at {userId}/{deviceId}/{kind}/{id}_{name}.
  */
 class Cloud(private val key: String) {
-    private val db = FirebaseFirestore.getInstance()
-    private val storage = FirebaseStorage.getInstance()
 
-    private val root: DocumentReference get() = db.collection("backups").document(key)
-    private val storageRoot get() = "backups/$key"
+    private var accessToken: String? = null
+    private var refreshToken: String? = null
+    private var userId: String? = null
 
-    private fun device(deviceId: String): DocumentReference =
-        root.collection("devices").document(deviceId)
+    private val email get() = "${key.lowercase()}@recoverymaster.app"
 
-    /** True if a backup with this key exists (used when typing a key in after a reset). */
-    suspend fun exists(): Boolean = root.get().await().exists()
+    /** Signs in with the backup key; [create] makes the account the first time (during backup). */
+    private suspend fun ensureSession(create: Boolean) {
+        if (accessToken != null) return
+        if (!SupabaseConfig.isSet) throw IOException("No database configured in this build.")
+        // Try to sign in first; only sign up if that fails and we're allowed to create.
+        val signedIn = auth("token?grant_type=password", JSONObject().put("email", email).put("password", key), expectSession = false)
+        if (signedIn != null) { store(signedIn); return }
+        if (!create) throw IOException("No backup found for this key.")
+        val signedUp = auth("signup", JSONObject().put("email", email).put("password", key), expectSession = true)
+            ?: throw IOException("Could not create the backup. In Supabase, turn OFF Authentication > Sign In / Providers > 'Confirm email'.")
+        store(signedUp)
+    }
 
-    suspend fun registerDevice(deviceId: String) {
-        root.set(mapOf("lastActivity" to FieldValue.serverTimestamp()), SetOptions.merge()).await()
-        device(deviceId).set(
-            mapOf(
-                "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
-                "androidVersion" to Build.VERSION.RELEASE,
-                "lastSeenAt" to FieldValue.serverTimestamp(),
-            ),
-            SetOptions.merge(),
-        ).await()
+    private fun store(session: JSONObject) {
+        accessToken = session.optString("access_token").ifEmpty { null }
+        refreshToken = session.optString("refresh_token").ifEmpty { null }
+        userId = session.optJSONObject("user")?.optString("id")
+            ?: session.optString("user_id").ifEmpty { null }
+    }
+
+    private suspend fun auth(path: String, body: JSONObject, expectSession: Boolean): JSONObject? = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("${SupabaseConfig.PROJECT_URL}/auth/v1/$path")
+            .addHeader("apikey", SupabaseConfig.ANON_KEY)
+            .addHeader("Content-Type", "application/json")
+            .post(body.toString().toRequestBody(JSON)).build()
+        client.newCall(req).execute().use { resp ->
+            val text = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) return@withContext null
+            val json = JSONObject(text)
+            // signup with email-confirmation on returns a user but no token: treat as failure.
+            if (expectSession && json.optString("access_token").isEmpty()) return@withContext null
+            json
+        }
+    }
+
+    private suspend fun refresh() {
+        val rt = refreshToken ?: return
+        accessToken = null
+        auth("token?grant_type=refresh_token", JSONObject().put("refresh_token", rt), expectSession = true)?.let { store(it) }
+    }
+
+    private fun authHeaders() = Headers.Builder()
+        .add("apikey", SupabaseConfig.ANON_KEY)
+        .add("Authorization", "Bearer ${accessToken!!}")
+        .build()
+
+    // ---- REST helpers (retry once on an expired token) ----
+
+    private fun rest(path: String) = "${SupabaseConfig.restUrl}/$path"
+
+    private suspend fun execRetrying(build: () -> Request, what: String): okhttp3.Response = withContext(Dispatchers.IO) {
+        var resp = client.newCall(build()).execute()
+        if (resp.code == 401) { resp.close(); refresh(); resp = client.newCall(build()).execute() }
+        if (!resp.isSuccessful) {
+            val msg = resp.body?.string().orEmpty().take(200); resp.close()
+            throw IOException("$what failed (${resp.code}): $msg")
+        }
+        resp
+    }
+
+    private suspend fun postRows(table: String, onConflict: String?, rows: JSONArray, create: Boolean = true) {
+        ensureSession(create)
+        val url = rest(table) + if (onConflict != null) "?on_conflict=$onConflict" else ""
+        execRetrying({
+            Request.Builder().url(url).headers(authHeaders())
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", if (onConflict != null) "resolution=merge-duplicates,return=minimal" else "return=minimal")
+                .post(rows.toString().toRequestBody(JSON)).build()
+        }, "write $table").close()
+    }
+
+    private suspend fun getRows(table: String, query: String, create: Boolean = false): JSONArray {
+        ensureSession(create)
+        val resp = execRetrying({ Request.Builder().url(rest("$table?$query")).headers(authHeaders()).get().build() }, "read $table")
+        return resp.use { JSONArray(it.body!!.string()) }
+    }
+
+    // ---- device + location ----
+
+    suspend fun exists(): Boolean = try { ensureSession(create = false); true } catch (e: IOException) { false }
+
+    suspend fun registerDevice(deviceId: String) = postRows("devices", "owner,device_id", jsonArr(deviceRow(deviceId)))
+
+    private fun deviceRow(deviceId: String, extra: JSONObject.() -> Unit = {}) = JSONObject().apply {
+        put("device_id", deviceId)
+        put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
+        put("android_version", Build.VERSION.RELEASE)
+        put("last_seen", nowIso())
+        extra()
     }
 
     suspend fun saveLocation(deviceId: String, loc: Location) {
-        val data = mapOf(
-            "lat" to loc.latitude,
-            "lng" to loc.longitude,
-            "accuracy" to loc.accuracy.toDouble(),
-            "time" to loc.time,
-        )
-        device(deviceId).collection("locations").add(data + ("loggedAt" to FieldValue.serverTimestamp())).await()
-        device(deviceId).set(
-            mapOf(
-                "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
-                "lastLocation" to data,
-                "lastSeenAt" to FieldValue.serverTimestamp(),
-            ),
-            SetOptions.merge(),
-        ).await()
+        postRows("locations", null, jsonArr(JSONObject().apply {
+            put("device_id", deviceId); put("lat", loc.latitude); put("lng", loc.longitude)
+            put("accuracy", loc.accuracy.toDouble()); put("time", loc.time)
+        }))
+        postRows("devices", "owner,device_id", jsonArr(deviceRow(deviceId) {
+            put("last_lat", loc.latitude); put("last_lng", loc.longitude)
+            put("last_accuracy", loc.accuracy.toDouble()); put("last_location_time", loc.time)
+        }))
     }
+
+    suspend fun markBackupFinished(deviceId: String, counts: Map<String, Int>) {
+        postRows("devices", "owner,device_id", jsonArr(deviceRow(deviceId) {
+            put("last_backup", nowIso()); put("counts", JSONObject(counts as Map<*, *>))
+        }))
+    }
+
+    // ---- contacts ----
 
     suspend fun saveContacts(deviceId: String, contacts: List<ContactRecord>) {
-        val col = device(deviceId).collection("contacts")
-        contacts.chunked(400).forEach { chunk ->
-            val batch = db.batch()
+        contacts.chunked(300).forEach { chunk ->
+            val arr = JSONArray()
             chunk.forEach { c ->
-                batch.set(
-                    col.document(sha1(c.key)),
-                    mapOf(
-                        "key" to c.key,
-                        "name" to c.name,
-                        "phones" to c.phones.map { mapOf("number" to it.number, "type" to it.type, "label" to it.label) },
-                        "emails" to c.emails,
-                        "updatedAt" to FieldValue.serverTimestamp(),
-                    ),
-                )
+                arr.put(JSONObject().apply {
+                    put("device_id", deviceId); put("contact_id", c.key); put("name", c.name)
+                    put("phones", JSONArray(c.phones.map { JSONObject().apply {
+                        put("number", it.number); put("type", it.type); put("label", it.label)
+                    } }))
+                    put("emails", JSONArray(c.emails))
+                })
             }
-            batch.commit().await()
+            postRows("contacts", "owner,device_id,contact_id", arr)
         }
     }
 
-    /** Saves up to 400 messages in one write. */
-    suspend fun saveSmsBatch(deviceId: String, messages: List<SmsRecord>) {
-        require(messages.size <= 400)
-        val col = device(deviceId).collection("sms")
-        val batch = db.batch()
-        messages.forEach { m ->
-            batch.set(
-                col.document(m.id),
-                mapOf(
-                    "address" to m.address,
-                    "contactName" to m.contactName,
-                    "body" to m.body,
-                    "date" to m.date,
-                    "dateSent" to m.dateSent,
-                    "type" to m.type,
-                    "direction" to when (m.type) { 1 -> "received"; 2 -> "sent"; else -> "other" },
-                    "read" to m.read,
-                ),
+    suspend fun contacts(deviceId: String): List<ContactRecord> =
+        getRows("contacts", "device_id=eq.$deviceId&select=contact_id,name,phones,emails").map { o ->
+            ContactRecord(
+                key = o.optString("contact_id"),
+                name = o.optString("name"),
+                phones = o.optJSONArray("phones")?.objects()?.map {
+                    PhoneNumber(it.optString("number"), it.optInt("type"), it.optString("label"))
+                }.orEmpty().filter { it.number.isNotBlank() },
+                emails = o.optJSONArray("emails")?.strings().orEmpty(),
             )
         }
-        batch.commit().await()
+
+    // ---- sms ----
+
+    suspend fun saveSmsBatch(deviceId: String, messages: List<SmsRecord>) {
+        require(messages.size <= 500)
+        val arr = JSONArray()
+        messages.forEach { m ->
+            arr.put(JSONObject().apply {
+                put("device_id", deviceId); put("msg_id", m.id)
+                put("address", m.address); put("contact_name", m.contactName)
+                put("body", m.body); put("date", m.date); put("date_sent", m.dateSent); put("type", m.type)
+                put("direction", when (m.type) { 1 -> "received"; 2 -> "sent"; else -> "other" })
+                put("read", m.read)
+            })
+        }
+        postRows("sms", "owner,device_id,msg_id", arr)
     }
 
     suspend fun sms(deviceId: String): List<SmsRecord> =
-        device(deviceId).collection("sms").get().await().documents.map { d ->
+        getRows("sms", "device_id=eq.$deviceId&select=address,contact_name,body,date,date_sent,type,read").map { o ->
             SmsRecord(
-                address = d.getString("address").orEmpty(),
-                body = d.getString("body").orEmpty(),
-                date = d.getLong("date") ?: 0L,
-                dateSent = d.getLong("dateSent") ?: 0L,
-                type = (d.getLong("type") ?: 1L).toInt(),
-                read = d.getBoolean("read") ?: true,
+                address = o.optString("address"), body = o.optString("body"),
+                date = o.optLong("date"), dateSent = o.optLong("date_sent"),
+                type = o.optInt("type", 1), read = o.optBoolean("read", true),
+                contactName = o.optString("contact_name").ifEmpty { null },
             )
         }
 
-    /** Uploads one file and records it in Firestore. Returns the Storage path. */
+    // ---- files ----
+
     suspend fun uploadFile(deviceId: String, item: BackupItem): String {
+        ensureSession(create = true)
         val id = sha1(item.key)
-        val safeName = item.displayName.replace(Regex("""[\\/#\[\]*?]"""), "_")
-        val path = "$storageRoot/devices/$deviceId/${item.kind.lowercase()}/${id}_$safeName"
-        val meta = StorageMetadata.Builder().apply { item.mime?.let { setContentType(it) } }.build()
-        storage.reference.child(path).putFile(Uri.parse(item.sourceUri), meta).await()
-        device(deviceId).collection("files").document(id).set(
-            mapOf(
-                "key" to item.key,
-                "kind" to item.kind,
-                "name" to item.displayName,
-                "relativePath" to item.relativePath,
-                "size" to item.size,
-                "modified" to item.modified,
-                "dateTaken" to item.dateTaken,
-                "mime" to item.mime,
-                "fingerprint" to item.fingerprint,
-                "storagePath" to path,
-                "uploadedAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
+        val safeName = item.displayName.replace(Regex("""[\\/#?%\s]"""), "_").take(120)
+        val path = "$userId/$deviceId/${item.kind.lowercase()}/${id}_$safeName"
+        uploadToStorage(path, Uri.parse(item.sourceUri), item.mime)
+        postRows("files", "owner,device_id,item_key", jsonArr(JSONObject().apply {
+            put("device_id", deviceId); put("item_key", item.key); put("kind", item.kind)
+            put("name", item.displayName); put("relative_path", item.relativePath)
+            put("size", item.size); put("modified", item.modified); put("date_taken", item.dateTaken)
+            put("mime", item.mime); put("fingerprint", item.fingerprint); put("storage_path", path)
+        }))
         return path
     }
 
-    /** Replaces one of the human-readable files (contacts.vcf, messages.csv). */
-    suspend fun uploadReadable(deviceId: String, file: java.io.File, mime: String) {
-        val meta = StorageMetadata.Builder().setContentType(mime).build()
-        storage.reference.child("$storageRoot/devices/$deviceId/readable/${file.name}")
-            .putFile(Uri.fromFile(file), meta).await()
+    suspend fun uploadReadable(deviceId: String, file: File, mime: String) {
+        ensureSession(create = true)
+        uploadToStorage("$userId/$deviceId/readable/${file.name}", Uri.fromFile(file), mime)
     }
 
-    /** key -> fingerprint of every file already in the cloud for this device. */
     suspend fun remoteFingerprints(deviceId: String): Map<String, String> =
-        device(deviceId).collection("files").get().await().documents.mapNotNull { d ->
-            val key = d.getString("key") ?: return@mapNotNull null
-            key to (d.getString("fingerprint") ?: "")
-        }.toMap()
-
-    suspend fun markBackupFinished(deviceId: String, counts: Map<String, Int>) {
-        device(deviceId).set(
-            mapOf("lastBackupAt" to FieldValue.serverTimestamp(), "counts" to counts),
-            SetOptions.merge(),
-        ).await()
-    }
-
-    // ---- Restore side ----
-
-    suspend fun devices(): List<DeviceSummary> =
-        root.collection("devices").get().await().documents.map { d ->
-            @Suppress("UNCHECKED_CAST")
-            val loc = d.get("lastLocation") as? Map<String, Any?>
-            @Suppress("UNCHECKED_CAST")
-            val counts = (d.get("counts") as? Map<String, Any?>).orEmpty()
-                .mapValues { (it.value as? Number)?.toInt() ?: 0 }
-            DeviceSummary(
-                id = d.id,
-                model = d.getString("model") ?: "Unknown phone",
-                lastSeenAt = d.getTimestamp("lastSeenAt")?.toDate()?.time ?: 0L,
-                lastBackupAt = d.getTimestamp("lastBackupAt")?.toDate()?.time ?: 0L,
-                lastLat = (loc?.get("lat") as? Number)?.toDouble(),
-                lastLng = (loc?.get("lng") as? Number)?.toDouble(),
-                lastAccuracy = (loc?.get("accuracy") as? Number)?.toDouble(),
-                lastLocationTime = (loc?.get("time") as? Number)?.toLong() ?: 0L,
-                counts = counts,
-            )
-        }.sortedByDescending { it.lastSeenAt }
-
-    suspend fun contacts(deviceId: String): List<ContactRecord> =
-        device(deviceId).collection("contacts").get().await().documents.map { d ->
-            @Suppress("UNCHECKED_CAST")
-            val phones = (d.get("phones") as? List<Map<String, Any?>>).orEmpty().map {
-                PhoneNumber(
-                    number = it["number"] as? String ?: "",
-                    type = (it["type"] as? Number)?.toInt() ?: 0,
-                    label = it["label"] as? String ?: "",
-                )
-            }
-            @Suppress("UNCHECKED_CAST")
-            ContactRecord(
-                key = d.getString("key") ?: d.id,
-                name = d.getString("name").orEmpty(),
-                phones = phones.filter { it.number.isNotBlank() },
-                emails = (d.get("emails") as? List<String>).orEmpty(),
-            )
-        }
+        getRows("files", "device_id=eq.$deviceId&select=item_key,fingerprint")
+            .objects().associate { it.optString("item_key") to it.optString("fingerprint") }
 
     suspend fun files(deviceId: String): List<RemoteFile> =
-        device(deviceId).collection("files").get().await().documents.mapNotNull { d ->
+        getRows("files", "device_id=eq.$deviceId&select=kind,name,relative_path,size,date_taken,mime,storage_path").map { o ->
             RemoteFile(
-                kind = d.getString("kind") ?: return@mapNotNull null,
-                name = d.getString("name") ?: return@mapNotNull null,
-                relativePath = d.getString("relativePath").orEmpty(),
-                size = d.getLong("size") ?: 0L,
-                dateTaken = d.getLong("dateTaken") ?: 0L,
-                mime = d.getString("mime"),
-                storagePath = d.getString("storagePath") ?: return@mapNotNull null,
+                kind = o.optString("kind"), name = o.optString("name"),
+                relativePath = o.optString("relative_path"), size = o.optLong("size"),
+                dateTaken = o.optLong("date_taken"), mime = o.optString("mime").ifEmpty { null },
+                storagePath = o.optString("storage_path"),
             )
         }
 
-    /** Streams a file from Storage straight into [out] (no temporary copy). */
+    // ---- storage ----
+
+    private suspend fun uploadToStorage(path: String, uri: Uri, mime: String?) {
+        execRetrying({
+            Request.Builder().url("${SupabaseConfig.storageUrl}/object/${SupabaseConfig.BUCKET}/$path")
+                .headers(authHeaders()).addHeader("x-upsert", "true")
+                .post(uriBody(uri, mime)).build()
+        }, "upload file").close()
+    }
+
     suspend fun download(storagePath: String, out: OutputStream) {
-        storage.reference.child(storagePath).getStream { _, input ->
-            input.use { it.copyTo(out, 256 * 1024) }
-        }.await()
+        ensureSession(create = false)
+        val resp = execRetrying({
+            Request.Builder().url("${SupabaseConfig.storageUrl}/object/authenticated/${SupabaseConfig.BUCKET}/$storagePath")
+                .headers(authHeaders()).get().build()
+        }, "download")
+        resp.use { it.body!!.byteStream().use { input -> input.copyTo(out, 256 * 1024) } }
+    }
+
+    private fun uriBody(uri: Uri, mime: String?): RequestBody = object : RequestBody() {
+        override fun contentType() = (mime ?: "application/octet-stream").toMediaTypeOrNull()
+        override fun writeTo(sink: BufferedSink) {
+            (appContext.contentResolver.openInputStream(uri) ?: throw IOException("cannot open $uri")).use { input ->
+                input.source().use { sink.writeAll(it) }
+            }
+        }
+    }
+
+    // ---- restore listing ----
+
+    suspend fun devices(): List<DeviceSummary> =
+        getRows("devices", "select=*&order=last_seen.desc").map { o ->
+            DeviceSummary(
+                id = o.optString("device_id"),
+                model = o.optString("model").ifEmpty { "Unknown phone" },
+                lastSeenAt = parseIso(o.optString("last_seen")),
+                lastBackupAt = parseIso(o.optString("last_backup")),
+                lastLat = o.optDoubleOrNull("last_lat"), lastLng = o.optDoubleOrNull("last_lng"),
+                lastAccuracy = o.optDoubleOrNull("last_accuracy"), lastLocationTime = o.optLong("last_location_time"),
+                counts = o.optJSONObject("counts")?.let { c -> c.keys().asSequence().associateWith { k -> c.optInt(k) } }.orEmpty(),
+            )
+        }
+
+    companion object {
+        private val JSON = "application/json".toMediaType()
+        lateinit var appContext: Context
+
+        private val client = OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .writeTimeout(0, TimeUnit.SECONDS)
+            .callTimeout(0, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
     }
 }
 
+private fun jsonArr(o: JSONObject) = JSONArray().put(o)
+private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+private fun JSONArray.strings(): List<String> = (0 until length()).map { optString(it) }
+private fun <T> JSONArray.map(block: (JSONObject) -> T): List<T> = (0 until length()).map { block(getJSONObject(it)) }
+private fun JSONObject.optDoubleOrNull(name: String): Double? = if (has(name) && !isNull(name)) optDouble(name) else null
+
+private fun nowIso(): String = java.time.Instant.now().toString()
+private fun parseIso(s: String?): Long = if (s.isNullOrEmpty()) 0L else
+    try { java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() }
+    catch (e: Exception) { try { java.time.Instant.parse(if (s.endsWith("Z")) s else "${s}Z").toEpochMilli() } catch (e2: Exception) { 0L } }
+
 data class DeviceSummary(
-    val id: String,
-    val model: String,
-    val lastSeenAt: Long,
-    val lastBackupAt: Long,
-    val lastLat: Double?,
-    val lastLng: Double?,
-    val lastAccuracy: Double?,
-    val lastLocationTime: Long,
+    val id: String, val model: String, val lastSeenAt: Long, val lastBackupAt: Long,
+    val lastLat: Double?, val lastLng: Double?, val lastAccuracy: Double?, val lastLocationTime: Long,
     val counts: Map<String, Int>,
 )
 
 data class RemoteFile(
-    val kind: String,
-    val name: String,
-    val relativePath: String,
-    val size: Long,
-    val dateTaken: Long,
-    val mime: String?,
-    val storagePath: String,
+    val kind: String, val name: String, val relativePath: String, val size: Long,
+    val dateTaken: Long, val mime: String?, val storagePath: String,
 )

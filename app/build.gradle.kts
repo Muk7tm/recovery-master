@@ -5,13 +5,6 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// The app connects to your own Firebase project. Either load google-services.json
-// inside the app ("Connect your cloud database" screen), or put it in app/ before
-// building to build the connection into the APK.
-if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
-}
-
 android {
     namespace = "com.recoverymaster.app"
     compileSdk = 35
@@ -20,8 +13,8 @@ android {
         applicationId = "com.recoverymaster.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "2.0"
     }
 
     buildTypes {
@@ -59,9 +52,8 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-    implementation("com.google.firebase:firebase-firestore")
-    implementation("com.google.firebase:firebase-storage")
+    // Supabase is reached over its REST API; no heavy SDK needed.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")

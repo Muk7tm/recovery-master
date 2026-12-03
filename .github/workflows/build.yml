@@ -17,16 +17,21 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Optional: repository secret GOOGLE_SERVICES_JSON = the full text of your google-services.json.
-      # Without it, connect the cloud inside the app instead.
-      - name: Add Firebase config
+      # Bake your Supabase project into the build. Add two repository secrets:
+      #   SUPABASE_URL       = https://YOURPROJECT.supabase.co
+      #   SUPABASE_ANON_KEY  = the anon public key
+      - name: Add Supabase config
         env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          CFG=app/src/main/java/com/recoverymaster/app/cloud/SupabaseConfig.kt
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            URL="${SUPABASE_URL%/}"
+            sed -i "s|https://YOUR_PROJECT.supabase.co|$URL|; s|YOUR_ANON_PUBLIC_KEY|$SUPABASE_ANON_KEY|" "$CFG"
+            echo "Supabase config baked in."
           else
-            echo "No GOOGLE_SERVICES_JSON secret - connect the cloud inside the app"
+            echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY secrets not set - the app will show 'Database not set'"
           fi
 
       # Optional secret DEBUG_KEYSTORE_BASE64: keeps the same signing key between builds,

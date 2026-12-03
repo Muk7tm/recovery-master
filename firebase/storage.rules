@@ -1,9 +1,0 @@
-rules_version = '2';
-service firebase.storage {
-  match /b/{bucket}/o {
-    // Files live under backups/{key}/...; only reachable by someone who knows the key.
-    match /backups/{key}/{allPaths=**} {
-      allow read, write: if key.matches('^[0-9A-Z]{32}$');
-    }
-  }
-}

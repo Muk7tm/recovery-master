@@ -21,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +71,23 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Text("Restore & find my phone", style = MaterialTheme.typography.titleLarge)
             }
             RestoreProgress(restoreWork)
+
+            // Restoring the same phone uses its own key automatically. After a factory reset
+            // (a new key), type the old phone's key here to see its backup.
+            Section("Backup key") {
+                var keyInput by rememberSaveable { mutableStateOf(vm.restoreKey ?: "") }
+                Muted("Viewing backups under this key. To restore a different phone, paste its key and tap Load.")
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = keyInput, onValueChange = { keyInput = it },
+                    label = { Text("Backup key") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                vm.restoreKeyError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { vm.useRestoreKey(keyInput) }, enabled = keyInput.isNotBlank()) { Text("Load") }
+            }
+
             if (isDefaultSms && !restoreRunning) {
                 Section("Switch your messaging app back") {
                     Text("Recovery Master is still your default SMS app. Set your normal messaging app (e.g. Messages) back as the default so you can send and receive messages normally.")

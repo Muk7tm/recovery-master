@@ -2,8 +2,8 @@ package com.recoverymaster.app
 
 import android.app.Application
 import android.content.Context
-import com.google.firebase.FirebaseApp
-import com.recoverymaster.app.cloud.CloudConfig
+import com.recoverymaster.app.cloud.Cloud
+import com.recoverymaster.app.cloud.SupabaseConfig
 import com.recoverymaster.app.data.AppDatabase
 import com.recoverymaster.app.data.Prefs
 import com.recoverymaster.app.work.Notifications
@@ -15,25 +15,15 @@ class RecoveryApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Notifications.createChannel(this)
-        // A google-services.json built into the APK initializes Firebase automatically.
-        // Otherwise use the project the user connected on the "Connect cloud" screen.
-        if (FirebaseApp.getApps(this).isEmpty()) {
-            CloudConfig.load(this)?.let { FirebaseApp.initializeApp(this, it.toOptions()) }
-        }
+        Cloud.appContext = applicationContext // used to stream files from content URIs
     }
 
-    /** Connects to the user's Firebase project for this and every later launch. */
-    fun connectCloud(config: CloudConfig) {
-        CloudConfig.save(this, config)
-        if (FirebaseApp.getApps(this).isEmpty()) FirebaseApp.initializeApp(this, config.toOptions())
-    }
+    /** The database is compiled into the app (see SupabaseConfig), so this is normally true. */
+    val cloudReady: Boolean get() = SupabaseConfig.isSet
 
-    val firebaseConfigured: Boolean
-        get() = FirebaseApp.getApps(this).isNotEmpty()
-
-    /** Project id when it was connected inside the app (null when built into the APK). */
-    val connectedProjectId: String?
-        get() = CloudConfig.load(this)?.projectId
+    /** Shown on the home screen so you can see which project the app is wired to. */
+    val cloudProjectHost: String?
+        get() = SupabaseConfig.PROJECT_URL.removePrefix("https://").removeSuffix("/").takeIf { cloudReady }
 }
 
 val Context.app: RecoveryApp get() = applicationContext as RecoveryApp
