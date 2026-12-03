@@ -249,8 +249,37 @@ internal fun prepareBatch(rows: JSONArray, onConflict: String?): JSONArray {
         else objs.associateBy { o -> pk.joinToString("\u0000") { o.optString(it) } }.values.toList()
     val fields = objs.flatMap { it.keys().asSequence().toList() }.toSet()
     return JSONArray().apply {
-        unique.forEach { o -> fields.forEach { f -> if (!o.has(f)) o.put(f, JSONObject.NULL) }; put(o) }
+        unique.forEach { o -> fields.forEach { f -> if (!o.has(f)) o.put(f, JSONObject.NULL) }; put(cleanJson(o)) }
     }
+}
+
+/**
+ * Postgres can't store the NUL character (\u0000) or half of an emoji (an unpaired
+ * surrogate); either makes it refuse the whole batch. Some SMS contain them, so they
+ * are removed from every text value before sending.
+ */
+internal fun cleanText(s: String): String {
+    if (s.none { it == '\u0000' || Character.isSurrogate(it) }) return s
+    val out = StringBuilder(s.length)
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        when {
+            c == '\u0000' -> {}
+            Character.isHighSurrogate(c) && i + 1 < s.length && Character.isLowSurrogate(s[i + 1]) -> { out.append(c).append(s[i + 1]); i++ }
+            Character.isSurrogate(c) -> {}
+            else -> out.append(c)
+        }
+        i++
+    }
+    return out.toString()
+}
+
+private fun cleanJson(v: Any?): Any? = when (v) {
+    is String -> cleanText(v)
+    is JSONObject -> v.apply { keys().asSequence().toList().forEach { k -> put(k, cleanJson(get(k))) } }
+    is JSONArray -> v.apply { for (i in 0 until length()) put(i, cleanJson(get(i))) }
+    else -> v
 }
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 private fun JSONArray.strings(): List<String> = (0 until length()).map { optString(it) }

@@ -35,3 +35,20 @@ class PrepareBatchTest {
         assertEquals(2, out.length())
     }
 }
+
+class CleanTextTest {
+    @Test fun removesNulAndBrokenEmojiButKeepsRealEmoji() {
+        assertEquals("ab", cleanText("a\u0000b"))
+        assertEquals("x😀y", cleanText("x😀y"))
+        assertEquals("xy", cleanText("x\uD83Dy"))      // lone high surrogate
+        assertEquals("xy", cleanText("x\uDE00y"))      // lone low surrogate
+        assertEquals("مرحبا", cleanText("مرحبا"))
+    }
+
+    @Test fun cleansNestedValues() {
+        val rows = JSONArray().put(JSONObject().put("body", "hi\u0000").put("phones", JSONArray().put(JSONObject().put("label", "w\u0000"))))
+        val out = prepareBatch(rows, null).toString()
+        assertTrue(!out.contains("\\u0000"))
+        assertTrue(out.contains("\"body\":\"hi\""))
+    }
+}
