@@ -35,11 +35,15 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val cloud = Cloud()
         val deviceId = prefs.deviceId
 
-        setProgress(workDataOf("phase" to "Scanning phone"))
+        val problems = mutableListOf<String>()
+
+        setProgress(workDataOf("phase" to "Connecting to the database"))
         try {
             cloud.registerDevice(deviceId)
         } catch (e: Exception) {
-            return Result.retry()
+            // Usually a dropped connection: try a few times, then stop and show why.
+            return if (runAttemptCount < 3) Result.retry()
+            else Result.failure(workDataOf(ERROR to "Can't reach the database: ${e.message}"))
         }
 
         // 1. Contacts: upload only new or edited ones.
@@ -62,12 +66,15 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     prefs.contactsExported = false // try again next time; not critical
                 }
             }
-            if (changed.isNotEmpty()) {
-                try {
-                    cloud.saveContacts(deviceId, changed)
-                } catch (e: Exception) {
-                    return Result.retry()
-                }
+            setProgress(workDataOf("phase" to "Backing up contacts", "done" to 0, "total" to changed.size))
+            val saved = changed.isEmpty() || try {
+                cloud.saveContacts(deviceId, changed)
+                true
+            } catch (e: Exception) {
+                problems += "Contacts: ${e.message}" // not marked done, so they are tried again next time
+                false
+            }
+            if (changed.isNotEmpty() && saved) {
                 dao.upsert(changed.map { r ->
                     BackupItem(
                         key = r.key, kind = Kind.CONTACT, displayName = r.name, sourceUri = "",
@@ -87,7 +94,8 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 try {
                     cloud.saveSmsBatch(deviceId, chunk)
                 } catch (e: Exception) {
-                    return Result.retry() // resumes from the last saved chunk
+                    problems += "SMS: ${e.message}" // resumes from the last saved chunk next time
+                    break
                 }
                 sent += chunk.size
                 prefs.smsLastId = chunk.last().localId
@@ -151,10 +159,17 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         toSave.chunked(500).forEach { dao.upsert(it) }
 
-        return Result.success(workDataOf("found" to found.size, "queued" to toSave.count { it.state == State.PENDING }))
+        // Finish even if contacts/SMS had a problem, so photos and files still upload;
+        // the problem is shown in the app and retried on the next backup.
+        return Result.success(workDataOf(
+            "found" to found.size, "queued" to toSave.count { it.state == State.PENDING },
+            ERROR to problems.joinToString("\n").ifEmpty { null },
+        ))
     }
 
     companion object {
+        const val ERROR = "error"
+
         fun granted(ctx: Context, permission: String) =
             ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED
 

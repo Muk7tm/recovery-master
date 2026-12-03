@@ -197,6 +197,9 @@ private fun BackupSection(context: Context, stats: List<KindStats>, work: List<W
     Section("Backup") {
         val status = backupStatus(work)
         Text(status.text, fontWeight = FontWeight.Medium)
+        work.lastOrNull { BackupScheduler.TAG_SCAN in it.tags && it.state.isFinished }
+            ?.outputData?.getString(ScanWorker.ERROR)
+            ?.let { Text("Problem: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (status.running) {
             Spacer(Modifier.height(6.dp))
             if (status.total > 0) LinearProgressIndicator(progress = { status.done.toFloat() / status.total }, modifier = Modifier.fillMaxWidth())
@@ -231,6 +234,9 @@ private fun backupStatus(work: List<WorkInfo>): Status {
     }
     if (work.any { it.state == WorkInfo.State.ENQUEUED && BackupScheduler.TAG_UPLOAD in it.tags }) {
         return Status("Waiting for Wi-Fi / connection to upload", true)
+    }
+    if (work.any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount > 0 }) {
+        return Status("Couldn't reach the database, trying again shortly…", true)
     }
     if (work.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }) {
         return Status("Waiting for internet connection", true)

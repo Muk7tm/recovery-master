@@ -46,7 +46,7 @@ class Cloud {
         val req = Request.Builder().url(url).headers(headers)
             .addHeader("Content-Type", "application/json")
             .addHeader("Prefer", if (onConflict != null) "resolution=merge-duplicates,return=minimal" else "return=minimal")
-            .post(rows.toString().toRequestBody(JSON)).build()
+            .post(prepareBatch(rows, onConflict).toString().toRequestBody(JSON)).build()
         client.newCall(req).execute().use { check(it, "write $table") }
     }
 
@@ -235,6 +235,23 @@ class Cloud {
 }
 
 private fun jsonArr(o: JSONObject) = JSONArray().put(o)
+
+/**
+ * Supabase (PostgREST) rejects a batch unless every row has exactly the same fields, and
+ * fails if two rows in one batch share a primary key. JSONObject drops fields set to null
+ * (e.g. a contact with no name), so: give every row every field (missing → null), and keep
+ * only the last row for each primary key.
+ */
+internal fun prepareBatch(rows: JSONArray, onConflict: String?): JSONArray {
+    val objs = rows.objects()
+    val pk = onConflict?.split(",")
+    val unique = if (pk == null) objs
+        else objs.associateBy { o -> pk.joinToString("\u0000") { o.optString(it) } }.values.toList()
+    val fields = objs.flatMap { it.keys().asSequence().toList() }.toSet()
+    return JSONArray().apply {
+        unique.forEach { o -> fields.forEach { f -> if (!o.has(f)) o.put(f, JSONObject.NULL) }; put(o) }
+    }
+}
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 private fun JSONArray.strings(): List<String> = (0 until length()).map { optString(it) }
 private fun <T> JSONArray.map(block: (JSONObject) -> T): List<T> = (0 until length()).map { block(getJSONObject(it)) }
