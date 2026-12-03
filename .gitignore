@@ -1,0 +1,14 @@
+.gradle/
+build/
+/app/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+# Firebase config for your own project - add it locally or via the CI secret
+app/google-services.json
+*.keystore
+*.jks

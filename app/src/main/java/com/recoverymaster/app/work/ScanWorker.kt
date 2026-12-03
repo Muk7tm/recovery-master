@@ -1,0 +1,119 @@
+package com.recoverymaster.app.work
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.google.firebase.auth.FirebaseAuth
+import com.recoverymaster.app.app
+import com.recoverymaster.app.cloud.Cloud
+import com.recoverymaster.app.collect.ContactsCollector
+import com.recoverymaster.app.collect.FileCandidate
+import com.recoverymaster.app.collect.MediaCollector
+import com.recoverymaster.app.collect.WhatsAppCollector
+import com.recoverymaster.app.data.BackupItem
+import com.recoverymaster.app.data.Kind
+import com.recoverymaster.app.data.State
+
+/**
+ * Finds everything on the phone, uploads contacts straight away (they are small) and
+ * records every file in the local database as PENDING unless it is already backed up.
+ */
+class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val user = FirebaseAuth.getInstance().currentUser ?: return Result.failure()
+        val ctx = applicationContext
+        val prefs = ctx.app.prefs
+        val dao = ctx.app.db.items()
+        val cloud = Cloud(user.uid)
+        val deviceId = prefs.deviceId
+
+        setProgress(workDataOf("phase" to "Scanning phone"))
+        try {
+            cloud.registerDevice(deviceId)
+        } catch (e: Exception) {
+            return Result.retry()
+        }
+
+        // 1. Contacts: upload only new or edited ones.
+        if (granted(ctx, Manifest.permission.READ_CONTACTS)) {
+            setProgress(workDataOf("phase" to "Backing up contacts"))
+            val records = ContactsCollector.collect(ctx)
+            val known = dao.byKind(Kind.CONTACT).associateBy { it.key }
+            val changed = records.filter { r ->
+                val k = known[r.key]
+                k == null || k.fingerprint != r.fingerprint || k.state != State.DONE
+            }
+            if (changed.isNotEmpty()) {
+                try {
+                    cloud.saveContacts(deviceId, changed)
+                } catch (e: Exception) {
+                    return Result.retry()
+                }
+                dao.upsert(changed.map { r ->
+                    BackupItem(
+                        key = r.key, kind = Kind.CONTACT, displayName = r.name, sourceUri = "",
+                        relativePath = "", size = 0, modified = 0, dateTaken = 0, mime = null,
+                        fingerprint = r.fingerprint, state = State.DONE,
+                    )
+                })
+            }
+        }
+
+        // 2. Files: find them, then queue only the new/changed ones.
+        setProgress(workDataOf("phase" to "Looking for photos, videos and audio"))
+        val found = ArrayList<FileCandidate>()
+        val waTree = prefs.whatsAppTreeUri
+        if (hasMediaPermission(ctx)) {
+            found += MediaCollector.collect(ctx, skipWhatsApp = waTree != null)
+        }
+        if (waTree != null) {
+            setProgress(workDataOf("phase" to "Looking through the WhatsApp folder"))
+            try {
+                found += WhatsAppCollector.collect(ctx, Uri.parse(waTree))
+            } catch (e: SecurityException) {
+                prefs.whatsAppTreeUri = null // access was revoked; the user must pick the folder again
+            }
+        }
+
+        val known = dao.byKinds(Kind.FILES).associateBy { it.key }
+        // A fresh install (e.g. after reinstalling the app) knows nothing locally;
+        // ask the cloud what is already there so nothing is uploaded twice.
+        val remote = if (known.isEmpty() && found.isNotEmpty()) {
+            try { cloud.remoteFingerprints(deviceId) } catch (e: Exception) { emptyMap() }
+        } else emptyMap()
+
+        val toSave = found.mapNotNull { f ->
+            val k = known[f.key]
+            when {
+                k != null && k.fingerprint == f.fingerprint -> null // unchanged: keep its state
+                remote[f.key] == f.fingerprint -> f.toItem(State.DONE)
+                else -> f.toItem(State.PENDING)
+            }
+        }
+        toSave.chunked(500).forEach { dao.upsert(it) }
+
+        return Result.success(workDataOf("found" to found.size, "queued" to toSave.count { it.state == State.PENDING }))
+    }
+
+    companion object {
+        fun granted(ctx: Context, permission: String) =
+            ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED
+
+        fun hasMediaPermission(ctx: Context): Boolean =
+            if (Build.VERSION.SDK_INT >= 33) {
+                granted(ctx, Manifest.permission.READ_MEDIA_IMAGES) ||
+                    granted(ctx, Manifest.permission.READ_MEDIA_VIDEO) ||
+                    granted(ctx, Manifest.permission.READ_MEDIA_AUDIO) ||
+                    (Build.VERSION.SDK_INT >= 34 && granted(ctx, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+            } else {
+                granted(ctx, Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+    }
+}
