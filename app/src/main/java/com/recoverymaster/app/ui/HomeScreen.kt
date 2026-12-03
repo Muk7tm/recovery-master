@@ -1,6 +1,7 @@
 package com.recoverymaster.app.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -161,6 +162,16 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                     "Saves mobile data. Contacts and location are always sent.",
                     vm.wifiOnly, vm::updateWifiOnly,
                 )
+                vm.cloudProjectId?.let { project ->
+                    Spacer(Modifier.height(8.dp))
+                    Text("Cloud database: $project", style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = {
+                        vm.disconnectCloud()
+                        // Firebase can only be set up once per run, so close the app; reopen to connect another project.
+                        (context as? Activity)?.finishAndRemoveTask()
+                        Runtime.getRuntime().exit(0)
+                    }) { Text("Disconnect and close app") }
+                }
             }
 
             Button(onClick = onOpenRestore, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {

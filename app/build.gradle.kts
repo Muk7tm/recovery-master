@@ -5,8 +5,9 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// The app needs your own Firebase project. Put its google-services.json in app/.
-// Without it the app still builds, but shows a "Firebase not configured" screen.
+// The app connects to your own Firebase project. Either load google-services.json
+// inside the app ("Connect your cloud database" screen), or put it in app/ before
+// building to build the connection into the APK.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
@@ -19,13 +20,15 @@ android {
         applicationId = "com.recoverymaster.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Signed with the local debug key so it can be installed directly (sideloaded).
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -63,4 +66,7 @@ dependencies {
 
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

@@ -68,17 +68,3 @@ fun AuthScreen(vm: MainViewModel) {
         }
     }
 }
-
-@Composable
-fun NotConfiguredScreen() {
-    Scaffold { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Cloud not set up", style = MaterialTheme.typography.headlineSmall)
-            Text(
-                "This build has no Firebase configuration. Create a Firebase project, add an Android app " +
-                    "with package name com.recoverymaster.app, download google-services.json into the app/ " +
-                    "folder and build again. See README.md."
-            )
-        }
-    }
-}

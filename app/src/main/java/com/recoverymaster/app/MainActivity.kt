@@ -12,7 +12,7 @@ import androidx.compose.runtime.setValue
 import com.recoverymaster.app.ui.AppTheme
 import com.recoverymaster.app.ui.AuthScreen
 import com.recoverymaster.app.ui.HomeScreen
-import com.recoverymaster.app.ui.NotConfiguredScreen
+import com.recoverymaster.app.ui.ConnectCloudScreen
 import com.recoverymaster.app.ui.RestoreScreen
 
 class MainActivity : ComponentActivity() {
@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
             AppTheme {
                 var showRestore by rememberSaveable { mutableStateOf(false) }
                 when {
-                    !vm.firebaseConfigured -> NotConfiguredScreen()
+                    !vm.firebaseConfigured -> ConnectCloudScreen(vm)
                     vm.user == null -> AuthScreen(vm)
                     showRestore -> RestoreScreen(vm, onBack = { showRestore = false })
                     else -> HomeScreen(vm, onOpenRestore = { showRestore = true })

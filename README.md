@@ -33,23 +33,21 @@ A personal Android backup app. It copies your phone's contacts, SMS messages, ph
 5. Paste the rules from `firebase/firestore.rules` (Firestore › Rules) and `firebase/storage.rules` (Storage › Rules), then **Publish**. This makes sure only your own login can read your backup.
 6. **Project settings › Your apps › Add app › Android**, package name `com.recoverymaster.app` → download **google-services.json**.
 
-### 2. Build the app
+### 2. Install the app and connect it
+1. Install `RecoveryMaster.apk` (allow "install unknown apps" when Android asks).
+2. Open it. The first screen is **Connect your cloud database**: tap **Choose google-services.json** and pick the file from step 1.6, or paste its contents. You only do this once (and once more after a factory reset).
+3. **Create account** with an email and password you'll remember, because you'll need them after a reset. This account is stored in your own Firebase project.
+4. Allow the permissions. The first backup starts right away, and a notification shows its progress.
+5. Tap **Choose WhatsApp folder** → tap **Use this folder** → **Allow**.
 
-**Option A: GitHub (works from your phone)**
-1. In this repository on GitHub: Settings › Secrets and variables › Actions › **New repository secret**. Name it `GOOGLE_SERVICES_JSON` and paste the whole content of `google-services.json` as the value.
-2. Actions › **Build APK** › Run workflow. When it finishes, download `recovery-master-apk` from the run page, unzip it and install `app-debug.apk` (allow "install unknown apps" when asked).
-3. Optional: add a secret `DEBUG_KEYSTORE_BASE64` (the output of `base64 -w0 ~/.android/debug.keystore` from any computer with Android Studio). Every build is then signed with the same key, so updates install over the old version. Without it, uninstall the old version before installing a new build.
+To switch to a different Firebase project later: Settings › **Disconnect and close app**, then reopen the app.
 
-**Option B: Android Studio**
-Put `google-services.json` in the `app/` folder, open the project and press Run.
-
-### 3. Use it
-1. Open the app → **Create account** (use an email and password you'll remember, because you'll need them after a reset).
-2. Allow the permissions. The first backup starts right away, and a notification shows its progress.
-3. Tap **Choose WhatsApp folder** → tap **Use this folder** → **Allow**.
+### Building it yourself (optional)
+- **GitHub:** Actions › **Build APK** › Run workflow, then download `recovery-master-apk` from the run page. Optional secrets: `GOOGLE_SERVICES_JSON` builds your project's connection into the APK; `DEBUG_KEYSTORE_BASE64` (the output of `base64 -w0 ~/.android/debug.keystore`) signs every build with the same key, so updates install over the old version.
+- **Android Studio:** open the project and press Run. Putting `google-services.json` in `app/` builds the connection into the APK.
 
 ### After a factory reset
-1. Install the app and sign in with the same account.
+1. Install the app, connect the same `google-services.json`, and sign in with the same account.
 2. **Restore & find my phone** → pick your old phone → **Restore from this phone**. If SMS is ticked, accept the "default SMS app" prompt, and switch back to your normal messaging app when it's done.
 3. For WhatsApp: install WhatsApp first but **don't open it**. In the restore options, tick WhatsApp and pick `Android/media/com.whatsapp` (create a `WhatsApp` folder inside it if it's missing). Start the restore, then open WhatsApp, verify your number and tap **Restore**.
 

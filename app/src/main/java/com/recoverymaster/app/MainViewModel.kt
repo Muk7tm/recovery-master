@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.recoverymaster.app.cloud.Cloud
+import com.recoverymaster.app.cloud.CloudConfig
 import com.recoverymaster.app.cloud.DeviceSummary
 import com.recoverymaster.app.collect.LocationCollector
 import com.recoverymaster.app.data.KindStats
@@ -28,8 +29,10 @@ import kotlinx.coroutines.tasks.await
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val ctx = application
     val prefs = ctx.app.prefs
-    val firebaseConfigured = ctx.app.firebaseConfigured
-    private val auth: FirebaseAuth? = if (firebaseConfigured) FirebaseAuth.getInstance() else null
+    var firebaseConfigured by mutableStateOf(ctx.app.firebaseConfigured); private set
+    var cloudProjectId by mutableStateOf(ctx.app.connectedProjectId); private set
+    var cloudError by mutableStateOf<String?>(null); private set
+    private val auth: FirebaseAuth? get() = if (firebaseConfigured) FirebaseAuth.getInstance() else null
 
     var user by mutableStateOf<FirebaseUser?>(auth?.currentUser); private set
     var authBusy by mutableStateOf(false); private set
@@ -56,6 +59,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private var openHandled = false
+
+    // ---- Cloud database ----
+
+    /** [json] is the text of google-services.json from the Firebase console. */
+    fun connectCloud(json: String) {
+        cloudError = null
+        try {
+            val config = CloudConfig.parse(json, ctx.packageName)
+            ctx.app.connectCloud(config)
+            cloudProjectId = config.projectId
+            firebaseConfigured = true
+            user = auth?.currentUser
+        } catch (e: IllegalArgumentException) {
+            cloudError = e.message
+        } catch (e: Exception) {
+            cloudError = "Could not connect: ${e.localizedMessage}"
+        }
+    }
+
+    /** Signs out and forgets the connected project. The app must be reopened afterwards. */
+    fun disconnectCloud() {
+        signOut()
+        CloudConfig.clear(ctx)
+    }
 
     // ---- Account ----
 

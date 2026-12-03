@@ -12,3 +12,6 @@ captures/
 app/google-services.json
 *.keystore
 *.jks
+
+# Built APK and signing key copies (delivered separately, never committed)
+dist/
