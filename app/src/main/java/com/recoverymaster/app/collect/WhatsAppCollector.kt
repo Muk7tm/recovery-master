@@ -2,9 +2,12 @@ package com.recoverymaster.app.collect
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import com.recoverymaster.app.data.Kind
+import java.io.File
+import java.net.URLConnection
 
 /**
  * Backs up the WhatsApp folder the user picked (normally
@@ -28,6 +31,58 @@ object WhatsAppCollector {
 
     // msgstore-2025-01-31.1.db.crypt14 etc. are older daily copies of msgstore.db.cryptNN.
     private val datedChatBackup = Regex("""^msgstore-\d{4}-\d{2}-\d{2}.*""")
+
+    /**
+     * Reads the WhatsApp folder(s) directly, using "All files access". Covers normal
+     * WhatsApp and WhatsApp Business, in both the Android 11+ location and the old one.
+     * This is what the automatic flow uses, so there is no folder to pick.
+     */
+    fun collectFromFiles(): List<FileCandidate> {
+        val base = Environment.getExternalStorageDirectory() // /storage/emulated/0
+        val roots = listOf(
+            File(base, "Android/media/com.whatsapp/WhatsApp"),
+            File(base, "Android/media/com.whatsapp.w4b/WhatsApp Business"),
+            File(base, "WhatsApp"),            // WhatsApp before Android 11
+            File(base, "WhatsApp Business"),
+        )
+        val out = ArrayList<FileCandidate>()
+        val seen = HashSet<String>()
+        for (root in roots) {
+            if (!root.isDirectory) continue
+            walk(root, root, out, seen)
+        }
+        return out
+    }
+
+    private fun walk(root: File, dir: File, out: ArrayList<FileCandidate>, seen: HashSet<String>) {
+        val children = dir.listFiles() ?: return
+        for (f in children) {
+            val name = f.name
+            if (name.startsWith(".")) continue // caches, statuses, trash
+            if (f.isDirectory) {
+                walk(root, f, out, seen)
+                continue
+            }
+            if (datedChatBackup.matches(name)) continue
+            val size = f.length()
+            if (size <= 0) continue
+            // relativePath is kept inside the WhatsApp root so restore rebuilds the same tree.
+            val rel = f.parentFile?.toRelativeString(root)?.takeIf { it.isNotEmpty() && it != "." }?.let { "$it/" } ?: ""
+            val key = "${Kind.WHATSAPP}:${root.name}/$rel$name"
+            if (!seen.add(key)) continue
+            out += FileCandidate(
+                key = key,
+                kind = Kind.WHATSAPP,
+                displayName = name,
+                sourceUri = Uri.fromFile(f).toString(),
+                relativePath = rel,
+                size = size,
+                modified = f.lastModified(),
+                dateTaken = 0L,
+                mime = URLConnection.guessContentTypeFromName(name),
+            )
+        }
+    }
 
     fun collect(context: Context, treeUri: Uri): List<FileCandidate> {
         val resolver = context.contentResolver

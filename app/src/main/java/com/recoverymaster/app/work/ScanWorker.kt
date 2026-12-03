@@ -16,6 +16,7 @@ import com.recoverymaster.app.collect.FileCandidate
 import com.recoverymaster.app.collect.MediaCollector
 import com.recoverymaster.app.collect.ReadableExports
 import com.recoverymaster.app.collect.SmsCollector
+import com.recoverymaster.app.collect.StorageAccess
 import com.recoverymaster.app.collect.WhatsAppCollector
 import com.recoverymaster.app.data.BackupItem
 import com.recoverymaster.app.data.Kind
@@ -111,15 +112,26 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         setProgress(workDataOf("phase" to "Looking for photos, videos and audio"))
         val found = ArrayList<FileCandidate>()
         val waTree = prefs.whatsAppTreeUri
+        val allFiles = StorageAccess.granted(ctx)
+        // WhatsApp is covered either by "all files access" (automatic) or a folder the user picked.
+        val backingUpWhatsApp = allFiles || waTree != null
         if (hasMediaPermission(ctx)) {
-            found += MediaCollector.collect(ctx, skipWhatsApp = waTree != null)
+            found += MediaCollector.collect(ctx, skipWhatsApp = backingUpWhatsApp)
         }
-        if (waTree != null) {
+        if (allFiles) {
+            setProgress(workDataOf("phase" to "Looking through the WhatsApp folder"))
+            try {
+                found += WhatsAppCollector.collectFromFiles()
+            } catch (e: Exception) {
+                // fall back to a picked folder, if any
+            }
+        }
+        if (waTree != null && found.none { it.kind == Kind.WHATSAPP }) {
             setProgress(workDataOf("phase" to "Looking through the WhatsApp folder"))
             try {
                 found += WhatsAppCollector.collect(ctx, Uri.parse(waTree))
             } catch (e: SecurityException) {
-                prefs.whatsAppTreeUri = null // access was revoked; the user must pick the folder again
+                prefs.whatsAppTreeUri = null
             }
         }
 

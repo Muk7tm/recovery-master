@@ -38,6 +38,11 @@ class Prefs(private val context: Context) {
         get() = sp.getBoolean("permissions_asked", false)
         set(v) = sp.edit().putBoolean("permissions_asked", v).apply()
 
+    /** Whether the one-time "All files access" settings screen has been opened already. */
+    var allFilesAsked: Boolean
+        get() = sp.getBoolean("all_files_asked", false)
+        set(v) = sp.edit().putBoolean("all_files_asked", v).apply()
+
     /** Set once the first full backup has finished. */
     var initialBackupDone: Boolean
         get() = sp.getBoolean("initial_backup_done", false)

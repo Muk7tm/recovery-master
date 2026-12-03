@@ -15,13 +15,16 @@ There is **no account or sign-in**. On first launch the app creates a **backup k
 | WhatsApp chats as text | WhatsApp › chat › ⋮ › More › Export chat › **Save to Recovery Master** | `Download/RecoveryMaster/WhatsApp chats/` |
 | Location | Logged every time the app is opened | Shown under **Restore & find my phone**, and in the Firebase console |
 
-**How it remembers what's done:** the first time you open the app it asks for permissions and backs up everything. Each item is recorded in a local database, so nothing is uploaded twice. When you open the app later, it only sends new or changed items. You can turn this off in Settings. If you reinstall the app, it checks the cloud first and skips what is already there.
+**Fully automatic.** After you turn on access once, there is nothing to tap. The moment permissions are granted the first backup starts, and every time you open the app after that it quietly uploads anything new. Each item is recorded in a local database so nothing is uploaded twice, and after a reinstall it checks the cloud first and skips what is already there.
+
+To read the WhatsApp folder without asking you to pick it, the app uses Android's **All files access**. That is one toggle you flip once; the app opens the right settings screen for you.
 
 ## Limits
 
 - **WhatsApp messages.** Android doesn't let any app read WhatsApp's live message database (unless the phone is rooted). This app backs up WhatsApp's **own** chat backup file (`msgstore.db.crypt14/15`) instead. That file is encrypted, so only WhatsApp can open it, with the same phone number. If you turned on WhatsApp's *end-to-end encrypted backup*, you also need that password or 64-digit key. Before each backup, tap WhatsApp › Settings › Chats › Chat backup › **Back up** so the file is current. Use **Export chat** if you want messages you can read yourself.
 - **SMS restore needs a temporary switch.** Android only lets the *default SMS app* write messages. When you restore SMS, Android asks you to make Recovery Master the default SMS app. Allow it, let the restore finish, then tap **Open default apps** and set your normal messaging app back. Texts that arrive during those minutes are saved, but MMS (picture messages) that arrive then are only downloaded after you switch back. MMS are not included in the backup; plain SMS are.
 - **"Restricted setting" message.** On some newer Android versions, apps installed from an APK are blocked from SMS permissions at first. If that happens, open Settings › Apps › Recovery Master › ⋮ (top right) › **Allow restricted settings**, then grant the permission again.
+- **All files access.** This is what lets the app read the WhatsApp folder automatically. Apps from outside the Play Store that ask for it are flagged by Google, which is why you turn it on by hand once. If you skip it, everything else still backs up automatically; only the WhatsApp chat-backup file is left out (WhatsApp media already in your gallery is still saved).
 - **Location.** It's recorded only when the app is opened. Google's *Find My Device* is still the best way to find a lost phone live.
 - **Privacy.** Your backup is protected by the backup key and the security rules below: without the key it can't be found or read. Treat the key like a password. Anyone who has it *and* your project's `google-services.json` can read the backup. It is not end-to-end encrypted, so Google, which hosts Firebase, can technically access it.
 
@@ -38,10 +41,10 @@ There is **no account or sign-in**. On first launch the app creates a **backup k
 1. Install `RecoveryMaster.apk` (allow "install unknown apps" when Android asks).
 2. Open it. The first screen is **Connect your cloud database**: tap **Choose google-services.json** and pick the file from step 1.5, or paste its contents. You only do this once (and once more after a factory reset).
 3. Tap **Start new backup**. Your backup key appears on the home screen. Tap **Share / save** and keep a copy somewhere off the phone, e.g. email it to yourself.
-4. Allow the permissions. The first backup starts right away, and a notification shows its progress.
-5. Tap **Choose WhatsApp folder** → tap **Use this folder** → **Allow**.
+4. **Allow the permissions** when asked (contacts, SMS, photos/media, location, notifications).
+5. The app then opens **All files access**. Turn the toggle on for Recovery Master and tap back. That is the last step — the backup now runs on its own, and a notification shows its progress. There are no other buttons.
 
-To stop backing up this phone, or to switch project: Settings › **Disconnect this phone…**. The cloud data stays.
+To stop backing up this phone, or to switch project: tap **Disconnect this phone** at the bottom. The cloud data stays.
 
 ### Building it yourself (optional)
 - **GitHub:** Actions › **Build APK** › Run workflow, then download `recovery-master-apk` from the run page. Optional secrets: `GOOGLE_SERVICES_JSON` builds your project's connection into the APK; `DEBUG_KEYSTORE_BASE64` (the output of `base64 -w0 ~/.android/debug.keystore`) signs every build with the same key, so updates install over the old version.
@@ -51,6 +54,12 @@ To stop backing up this phone, or to switch project: Settings › **Disconnect t
 1. Install the app, connect the same `google-services.json`, then under **Already have a backup** type your backup key. Lost the key? See below: it's the folder name in the Firebase console.
 2. **Restore & find my phone** → pick your old phone → **Restore from this phone**. If SMS is ticked, accept the "default SMS app" prompt, and switch back to your normal messaging app when it's done.
 3. For WhatsApp: install WhatsApp first but **don't open it**. In the restore options, tick WhatsApp and pick `Android/media/com.whatsapp` (create a `WhatsApp` folder inside it if it's missing). Start the restore, then open WhatsApp, verify your number and tap **Restore**.
+
+## If installing is blocked
+
+- **Google Play Protect: "App blocked to protect your device".** Because the app is installed from a file (not the Play Store) and asks for SMS and files, Play Protect blocks it. It is your own app, so: open the **Play Store** › your profile picture › **Play Protect** › gear icon › turn **Scan apps** off, install the APK, then turn it back on. (Or install over USB with `adb install`, which isn't blocked.)
+- **Samsung "Auto Blocker".** Settings › Security and privacy › **Auto Blocker** → off while you install, then back on.
+- **"Restricted setting" when allowing SMS or All files access.** Settings › Apps › Recovery Master › **⋮** (top right) › **Allow restricted settings**, then grant it again.
 
 ## Using your backup without the app
 

@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import com.recoverymaster.app.MainViewModel
 import com.recoverymaster.app.collect.LocationCollector
+import com.recoverymaster.app.collect.StorageAccess
 import com.recoverymaster.app.collect.WhatsAppCollector
 import com.recoverymaster.app.data.BackupKey
 import com.recoverymaster.app.data.Kind
@@ -73,28 +74,46 @@ private fun allPermissions(): Array<String> = buildList {
     }
 }.toTypedArray()
 
+/** The subset of [allPermissions] not yet granted. */
+private fun missingPermissions(context: android.content.Context): Array<String> =
+    allPermissions().filter { !ScanWorker.granted(context, it) }.toTypedArray()
+
 @Composable
 fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
     val context = LocalContext.current
     var resumeTick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
 
+    val allFilesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        resumeTick++
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         vm.prefs.permissionsAsked = true
         resumeTick++
-        vm.onAppOpened()
-    }
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) vm.setWhatsAppFolder(uri)
     }
 
-    // First launch: ask for everything once, then start. Later launches: start straight away.
-    LaunchedEffect(Unit) {
-        if (!vm.prefs.permissionsAsked) permissionLauncher.launch(allPermissions()) else vm.onAppOpened()
+    // The whole flow, automatic: ask for the runtime permissions, then (once) open the
+    // "all files access" screen so WhatsApp can be read with no folder to pick, then start.
+    // Nothing here needs a button; it chains on its own and re-checks every time the app resumes.
+    fun proceed() {
+        val missing = missingPermissions(context)
+        if (missing.isNotEmpty() && !vm.prefs.permissionsAsked) {
+            permissionLauncher.launch(missing); return
+        }
+        if (!StorageAccess.granted(context) && !vm.prefs.allFilesAsked) {
+            vm.prefs.allFilesAsked = true
+            runCatching { allFilesLauncher.launch(StorageAccess.requestIntent(context)) }
+            return
+        }
+        vm.onAppOpened() // records location and starts the backup (guards itself against running twice)
     }
+    LaunchedEffect(resumeTick) { proceed() }
 
     val stats by vm.stats.collectAsStateWithLifecycle()
     val work by vm.backupWork.collectAsStateWithLifecycle()
+    val perms = remember(resumeTick) { permissionSummary(context) }
+    val allFiles = remember(resumeTick) { StorageAccess.granted(context) }
+    val everythingGranted = perms.all { it.second } && allFiles
 
     Scaffold { pad ->
         Column(
@@ -110,95 +129,71 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
             BackupSection(context, stats, work, vm)
             vm.backupKey?.let { BackupKeySection(it) }
 
-            // Re-evaluated on every resume so it updates after the user changes permissions in Settings.
-            val perms = remember(resumeTick) { permissionSummary(context) }
-            Section("Permissions") {
-                perms.forEach { (label, ok) -> Text((if (ok) "✓  " else "✗  ") + label) }
-                if (perms.any { !it.second }) {
-                    Spacer(Modifier.height(8.dp))
-                    Muted("Anything without a tick is not backed up.")
+            if (!everythingGranted) {
+                Section("Finish turning on access") {
+                    Muted("Recovery Master backs up by itself. It just needs these turned on once:")
+                    Spacer(Modifier.height(6.dp))
+                    perms.forEach { (label, ok) -> Text((if (ok) "✓  " else "✗  ") + label) }
+                    Text((if (allFiles) "✓  " else "✗  ") + "All files access (for WhatsApp)")
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { permissionLauncher.launch(allPermissions()) }) { Text("Grant") }
+                        if (perms.any { !it.second }) {
+                            Button(onClick = {
+                                val missing = missingPermissions(context)
+                                if (missing.isNotEmpty()) permissionLauncher.launch(missing) else openAppSettings(context)
+                            }) { Text("Allow") }
+                        }
+                        if (!allFiles) {
+                            Button(onClick = {
+                                vm.prefs.allFilesAsked = true
+                                runCatching { allFilesLauncher.launch(StorageAccess.requestIntent(context)) }
+                            }) { Text("All files access") }
+                        }
                         OutlinedButton(onClick = { openAppSettings(context) }) { Text("App settings") }
                     }
+                    if (perms.any { !it.second }) {
+                        Spacer(Modifier.height(6.dp))
+                        Muted("If \"Allow\" does nothing for SMS, open App settings › ⋮ › Allow restricted settings, then try again.")
+                    }
                 }
-            }
-
-            Section("WhatsApp") {
-                if (vm.whatsAppFolder == null) {
-                    Muted(
-                        "Pick the WhatsApp folder (Android › media › com.whatsapp › WhatsApp) and tap " +
-                            "\"Use this folder\". This backs up WhatsApp's own chat backup file and all " +
-                            "WhatsApp photos, videos, voice notes and documents."
-                    )
-                } else {
-                    Text("✓  WhatsApp folder connected")
-                    Muted("Tip: in WhatsApp, run Settings › Chats › Chat backup › Back up first so the chat backup file is current.")
-                }
-                Spacer(Modifier.height(4.dp))
-                Muted("To save a chat as readable text: open the chat › ⋮ › More › Export chat › Save to Recovery Master.")
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { folderPicker.launch(WhatsAppCollector.initialUri) }) {
-                    Text(if (vm.whatsAppFolder == null) "Choose WhatsApp folder" else "Change folder")
-                }
-            }
-
-            Section("Phone location") {
-                val loc = vm.location
-                if (loc != null) {
-                    Text("%.5f, %.5f  (±%.0f m)".format(loc.latitude, loc.longitude, loc.accuracy))
-                    Muted("Recorded ${formatTime(loc.time)} · ${vm.locationStatus}")
-                } else {
-                    Muted(vm.locationStatus)
-                }
-                Muted("Logged every time you open the app. Check it from another phone under \"Restore & find my phone\".")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = vm::recordLocation) { Text("Update now") }
-                    if (loc != null) OutlinedButton(onClick = { openMap(context, loc.latitude, loc.longitude) }) { Text("Open map") }
-                }
-            }
-
-            Section("Settings") {
-                SettingSwitch(
-                    "Sync new items when the app opens",
-                    "Only new or changed items are uploaded. Nothing is uploaded twice.",
-                    vm.syncOnOpen, vm::updateSyncOnOpen,
-                )
-                SettingSwitch(
-                    "Upload files on Wi-Fi only",
-                    "Saves mobile data. Contacts and location are always sent.",
-                    vm.wifiOnly, vm::updateWifiOnly,
-                )
-                if (vm.cloudProjectId != null) {
-                    var confirm by remember { mutableStateOf(false) }
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = { confirm = true }) { Text("Disconnect this phone…") }
-                    if (confirm) {
-                        AlertDialog(
-                            onDismissRequest = { confirm = false },
-                            title = { Text("Disconnect this phone?") },
-                            text = {
-                                Text(
-                                    "Backups stop on this phone and the app closes. Your data stays in the cloud. " +
-                                        "Make sure you have your backup key: you need it to connect again."
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    vm.disconnect()
-                                    // Firebase can only be set up once per run, so close the app.
-                                    (context as? Activity)?.finishAndRemoveTask()
-                                    Runtime.getRuntime().exit(0)
-                                }) { Text("Disconnect") }
-                            },
-                            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
-                        )
+            } else {
+                Section("Backing up automatically") {
+                    Text("✓  Everything is on. Your phone backs up on its own — nothing to tap.")
+                    vm.location?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Muted("Last location: %.5f, %.5f · ${formatTime(it.time)}".format(it.latitude, it.longitude))
                     }
                 }
             }
 
             Button(onClick = onOpenRestore, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text("Restore & find my phone")
+            }
+
+            // Kept small and out of the way: this is the only setting, needed to switch phones/projects.
+            if (vm.cloudProjectId != null) {
+                var confirm by remember { mutableStateOf(false) }
+                TextButton(onClick = { confirm = true }) { Muted("Disconnect this phone") }
+                if (confirm) {
+                    AlertDialog(
+                        onDismissRequest = { confirm = false },
+                        title = { Text("Disconnect this phone?") },
+                        text = {
+                            Text(
+                                "Backups stop on this phone and the app closes. Your data stays in the cloud. " +
+                                    "Make sure you have your backup key: you need it to connect again."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                vm.disconnect()
+                                (context as? Activity)?.finishAndRemoveTask()
+                                Runtime.getRuntime().exit(0)
+                            }) { Text("Disconnect") }
+                        },
+                        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
