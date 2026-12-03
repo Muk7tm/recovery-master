@@ -18,26 +18,35 @@ import kotlinx.coroutines.tasks.await
 import java.io.OutputStream
 
 /**
- * Layout in the cloud (everything is private to the signed-in account):
+ * Layout in the cloud. {key} is the backup key; nothing can be read without it.
  *
  * Firestore
- *   users/{uid}/devices/{deviceId}                 model, last seen, last location, last backup
- *   users/{uid}/devices/{deviceId}/contacts/{id}   name, phones[], emails[]
- *   users/{uid}/devices/{deviceId}/sms/{id}        one entry per SMS (address, body, date, type)
- *   users/{uid}/devices/{deviceId}/files/{id}      one entry per backed-up file
- *   users/{uid}/devices/{deviceId}/locations/{id}  every location logged when the app opened
+ *   backups/{key}                                     created / last activity
+ *   backups/{key}/devices/{deviceId}                  model, last seen, last location, last backup
+ *   backups/{key}/devices/{deviceId}/contacts/{id}    name, phones[], emails[]
+ *   backups/{key}/devices/{deviceId}/sms/{id}         one entry per SMS (number, contact, text, date)
+ *   backups/{key}/devices/{deviceId}/files/{id}       one entry per backed-up file
+ *   backups/{key}/devices/{deviceId}/locations/{id}   every location logged when the app opened
  *
  * Storage
- *   users/{uid}/devices/{deviceId}/{kind}/{id}_{file name}
+ *   backups/{key}/devices/{deviceId}/{kind}/{id}_{file name}
+ *   backups/{key}/devices/{deviceId}/readable/contacts.vcf, messages.csv
  */
-class Cloud(private val uid: String) {
+class Cloud(private val key: String) {
     private val db = FirebaseFirestore.getInstance()
     private val storage = FirebaseStorage.getInstance()
 
+    private val root: DocumentReference get() = db.collection("backups").document(key)
+    private val storageRoot get() = "backups/$key"
+
     private fun device(deviceId: String): DocumentReference =
-        db.collection("users").document(uid).collection("devices").document(deviceId)
+        root.collection("devices").document(deviceId)
+
+    /** True if a backup with this key exists (used when typing a key in after a reset). */
+    suspend fun exists(): Boolean = root.get().await().exists()
 
     suspend fun registerDevice(deviceId: String) {
+        root.set(mapOf("lastActivity" to FieldValue.serverTimestamp()), SetOptions.merge()).await()
         device(deviceId).set(
             mapOf(
                 "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
@@ -125,7 +134,7 @@ class Cloud(private val uid: String) {
     suspend fun uploadFile(deviceId: String, item: BackupItem): String {
         val id = sha1(item.key)
         val safeName = item.displayName.replace(Regex("""[\\/#\[\]*?]"""), "_")
-        val path = "users/$uid/devices/$deviceId/${item.kind.lowercase()}/${id}_$safeName"
+        val path = "$storageRoot/devices/$deviceId/${item.kind.lowercase()}/${id}_$safeName"
         val meta = StorageMetadata.Builder().apply { item.mime?.let { setContentType(it) } }.build()
         storage.reference.child(path).putFile(Uri.parse(item.sourceUri), meta).await()
         device(deviceId).collection("files").document(id).set(
@@ -146,6 +155,13 @@ class Cloud(private val uid: String) {
         return path
     }
 
+    /** Replaces one of the human-readable files (contacts.vcf, messages.csv). */
+    suspend fun uploadReadable(deviceId: String, file: java.io.File, mime: String) {
+        val meta = StorageMetadata.Builder().setContentType(mime).build()
+        storage.reference.child("$storageRoot/devices/$deviceId/readable/${file.name}")
+            .putFile(Uri.fromFile(file), meta).await()
+    }
+
     /** key -> fingerprint of every file already in the cloud for this device. */
     suspend fun remoteFingerprints(deviceId: String): Map<String, String> =
         device(deviceId).collection("files").get().await().documents.mapNotNull { d ->
@@ -163,7 +179,7 @@ class Cloud(private val uid: String) {
     // ---- Restore side ----
 
     suspend fun devices(): List<DeviceSummary> =
-        db.collection("users").document(uid).collection("devices").get().await().documents.map { d ->
+        root.collection("devices").get().await().documents.map { d ->
             @Suppress("UNCHECKED_CAST")
             val loc = d.get("lastLocation") as? Map<String, Any?>
             @Suppress("UNCHECKED_CAST")

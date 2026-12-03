@@ -5,7 +5,7 @@ import android.net.Uri
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.google.firebase.auth.FirebaseAuth
+import com.recoverymaster.app.app
 import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.data.Kind
 import com.recoverymaster.app.restore.ContactsRestorer
@@ -17,10 +17,10 @@ import kotlinx.coroutines.CancellationException
 class RestoreWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val user = FirebaseAuth.getInstance().currentUser ?: return Result.failure()
+        val key = applicationContext.app.prefs.backupKey ?: return Result.failure()
         val deviceId = inputData.getString(DEVICE) ?: return Result.failure()
         val ctx = applicationContext
-        val cloud = Cloud(user.uid)
+        val cloud = Cloud(key)
         val summary = mutableListOf<String>()
 
         trySetForeground(Notifications.RESTORE_ID, "Restoring your backup", "Starting…")

@@ -9,7 +9,6 @@ import android.widget.Toast
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
-import com.google.firebase.auth.FirebaseAuth
 import com.recoverymaster.app.data.BackupItem
 import com.recoverymaster.app.data.Kind
 import com.recoverymaster.app.data.State
@@ -28,8 +27,8 @@ class ShareReceiverActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!app.firebaseConfigured || FirebaseAuth.getInstance().currentUser == null) {
-            Toast.makeText(this, "Open Recovery Master and sign in first", Toast.LENGTH_LONG).show()
+        if (!app.firebaseConfigured || app.prefs.backupKey == null) {
+            Toast.makeText(this, "Open Recovery Master and set it up first", Toast.LENGTH_LONG).show()
             finish()
             return
         }

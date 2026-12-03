@@ -81,7 +81,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
             when {
                 vm.devicesLoading -> Row(Modifier.padding(16.dp)) { CircularProgressIndicator() }
                 vm.devicesError != null -> Text("Could not load: ${vm.devicesError}", color = MaterialTheme.colorScheme.error)
-                vm.devices.isEmpty() -> Muted("No backups in this account yet.")
+                vm.devices.isEmpty() -> Muted("No backups under this key yet.")
             }
             vm.devices.forEach { d ->
                 DeviceCard(

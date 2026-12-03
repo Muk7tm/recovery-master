@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.google.firebase.auth.FirebaseAuth
 import com.recoverymaster.app.app
 import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.data.Kind
@@ -17,11 +16,11 @@ import java.io.FileNotFoundException
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val user = FirebaseAuth.getInstance().currentUser ?: return Result.failure()
+        val key = applicationContext.app.prefs.backupKey ?: return Result.failure()
         val ctx = applicationContext
         val prefs = ctx.app.prefs
         val dao = ctx.app.db.items()
-        val cloud = Cloud(user.uid)
+        val cloud = Cloud(key)
         val deviceId = prefs.deviceId
 
         dao.resetFailed()

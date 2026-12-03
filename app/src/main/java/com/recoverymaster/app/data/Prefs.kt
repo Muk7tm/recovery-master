@@ -21,6 +21,19 @@ class Prefs(private val context: Context) {
             id
         }
 
+    /** Where this phone's backup lives in the cloud. See [BackupKey]. */
+    var backupKey: String?
+        get() = sp.getString("backup_key", null)
+        set(v) { sp.edit().putString("backup_key", v).commit() }
+
+    /** Whether contacts.vcf / messages.csv are up to date in the cloud. */
+    var contactsExported: Boolean
+        get() = sp.getBoolean("contacts_exported", false)
+        set(v) = sp.edit().putBoolean("contacts_exported", v).apply()
+    var smsExported: Boolean
+        get() = sp.getBoolean("sms_exported", false)
+        set(v) = sp.edit().putBoolean("sms_exported", v).apply()
+
     var permissionsAsked: Boolean
         get() = sp.getBoolean("permissions_asked", false)
         set(v) = sp.edit().putBoolean("permissions_asked", v).apply()

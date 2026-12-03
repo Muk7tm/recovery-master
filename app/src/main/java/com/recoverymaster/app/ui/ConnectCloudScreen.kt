@@ -55,8 +55,8 @@ fun ConnectCloudScreen(vm: MainViewModel) {
                     "Connect it once by loading its google-services.json file."
             )
             Muted(
-                "1. On console.firebase.google.com create a project and turn on Authentication " +
-                    "(Email/Password), Firestore Database and Storage.\n" +
+                "1. On console.firebase.google.com create a project and turn on " +
+                    "Firestore Database and Storage.\n" +
                     "2. Project settings › Add app › Android, package name: com.recoverymaster.app\n" +
                     "3. Download google-services.json to this phone.\n" +
                     "4. Tap the button below and pick that file."

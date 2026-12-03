@@ -9,12 +9,12 @@ import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.google.firebase.auth.FirebaseAuth
 import com.recoverymaster.app.app
 import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.collect.ContactsCollector
 import com.recoverymaster.app.collect.FileCandidate
 import com.recoverymaster.app.collect.MediaCollector
+import com.recoverymaster.app.collect.ReadableExports
 import com.recoverymaster.app.collect.SmsCollector
 import com.recoverymaster.app.collect.WhatsAppCollector
 import com.recoverymaster.app.data.BackupItem
@@ -28,11 +28,11 @@ import com.recoverymaster.app.data.State
 class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val user = FirebaseAuth.getInstance().currentUser ?: return Result.failure()
+        val key = applicationContext.app.prefs.backupKey ?: return Result.failure()
         val ctx = applicationContext
         val prefs = ctx.app.prefs
         val dao = ctx.app.db.items()
-        val cloud = Cloud(user.uid)
+        val cloud = Cloud(key)
         val deviceId = prefs.deviceId
 
         setProgress(workDataOf("phase" to "Scanning phone"))
@@ -50,6 +50,17 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val changed = records.filter { r ->
                 val k = known[r.key]
                 k == null || k.fingerprint != r.fingerprint || k.state != State.DONE
+            }
+            if (changed.isNotEmpty() || !prefs.contactsExported) {
+                try {
+                    val vcf = java.io.File(ctx.cacheDir, "contacts.vcf")
+                    ReadableExports.writeContactsVcf(records, vcf)
+                    cloud.uploadReadable(deviceId, vcf, "text/vcard")
+                    vcf.delete()
+                    prefs.contactsExported = true
+                } catch (e: Exception) {
+                    prefs.contactsExported = false // try again next time; not critical
+                }
             }
             if (changed.isNotEmpty()) {
                 try {
@@ -81,6 +92,18 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 sent += chunk.size
                 prefs.smsLastId = chunk.last().localId
                 prefs.smsBackedUp = prefs.smsBackedUp + chunk.size
+            }
+            if (messages.isNotEmpty() || !prefs.smsExported) {
+                setProgress(workDataOf("phase" to "Saving readable copy of messages"))
+                try {
+                    val csv = java.io.File(ctx.cacheDir, "messages.csv")
+                    ReadableExports.writeMessagesCsv(SmsCollector.collect(ctx, 0), csv)
+                    cloud.uploadReadable(deviceId, csv, "text/csv")
+                    csv.delete()
+                    prefs.smsExported = true
+                } catch (e: Exception) {
+                    prefs.smsExported = false
+                }
             }
         }
 

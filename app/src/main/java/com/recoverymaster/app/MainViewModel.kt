@@ -11,15 +11,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
 import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.cloud.CloudConfig
 import com.recoverymaster.app.cloud.DeviceSummary
 import com.recoverymaster.app.collect.LocationCollector
+import com.recoverymaster.app.data.BackupKey
 import com.recoverymaster.app.data.KindStats
 import com.recoverymaster.app.work.BackupScheduler
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -32,11 +30,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var firebaseConfigured by mutableStateOf(ctx.app.firebaseConfigured); private set
     var cloudProjectId by mutableStateOf(ctx.app.connectedProjectId); private set
     var cloudError by mutableStateOf<String?>(null); private set
-    private val auth: FirebaseAuth? get() = if (firebaseConfigured) FirebaseAuth.getInstance() else null
 
-    var user by mutableStateOf<FirebaseUser?>(auth?.currentUser); private set
-    var authBusy by mutableStateOf(false); private set
-    var authError by mutableStateOf<String?>(null); private set
+    var backupKey by mutableStateOf(prefs.backupKey); private set
+    var keyBusy by mutableStateOf(false); private set
+    var keyError by mutableStateOf<String?>(null); private set
 
     var location by mutableStateOf<Location?>(null); private set
     var locationStatus by mutableStateOf("Not recorded yet"); private set
@@ -70,7 +67,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ctx.app.connectCloud(config)
             cloudProjectId = config.projectId
             firebaseConfigured = true
-            user = auth?.currentUser
         } catch (e: IllegalArgumentException) {
             cloudError = e.message
         } catch (e: Exception) {
@@ -78,45 +74,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Signs out and forgets the connected project. The app must be reopened afterwards. */
-    fun disconnectCloud() {
-        signOut()
-        CloudConfig.clear(ctx)
-    }
-
-    // ---- Account ----
-
-    fun signIn(email: String, password: String, create: Boolean) {
-        val a = auth ?: return
-        if (email.isBlank() || password.length < 6) {
-            authError = "Enter your email and a password of at least 6 characters"
-            return
-        }
-        authBusy = true
-        authError = null
-        viewModelScope.launch {
-            try {
-                val result = if (create) a.createUserWithEmailAndPassword(email.trim(), password).await()
-                else a.signInWithEmailAndPassword(email.trim(), password).await()
-                user = result.user
-            } catch (e: Exception) {
-                authError = e.localizedMessage ?: "Sign-in failed"
-            } finally {
-                authBusy = false
-            }
-        }
-    }
-
-    fun signOut() {
+    /** Forgets the backup key and the connected project on this phone (the cloud data stays). */
+    fun disconnect() {
         wm.cancelUniqueWork(BackupScheduler.BACKUP)
-        auth?.signOut()
-        user = null
-        openHandled = false
-        // Forget what was uploaded for this account so another account starts clean.
+        prefs.backupKey = null
         prefs.initialBackupDone = false
         prefs.smsLastId = 0
         prefs.smsBackedUp = 0
-        viewModelScope.launch(Dispatchers.IO) { ctx.app.db.clearAllTables() }
+        prefs.contactsExported = false
+        prefs.smsExported = false
+        CloudConfig.clear(ctx)
+        ctx.app.db.clearAllTables() // blocking on purpose: the app closes right after
+    }
+
+    // ---- Backup key (instead of an account) ----
+
+    /** First use: make a new key. */
+    fun createNewBackup() {
+        val key = BackupKey.generate()
+        prefs.backupKey = key
+        backupKey = key
+    }
+
+    /** After a reset: type the key of the existing backup. */
+    fun useExistingKey(input: String) {
+        keyError = null
+        val key = BackupKey.normalize(input)
+        if (key == null) {
+            keyError = "A backup key has 32 letters and numbers, like ABCD-EFGH-…"
+            return
+        }
+        keyBusy = true
+        viewModelScope.launch {
+            try {
+                if (Cloud(key).exists()) {
+                    prefs.backupKey = key
+                    backupKey = key
+                } else {
+                    keyError = "No backup found with this key in this Firebase project."
+                }
+            } catch (e: Exception) {
+                keyError = "Could not check the key: ${e.localizedMessage}"
+            } finally {
+                keyBusy = false
+            }
+        }
     }
 
     // ---- Every time the app opens ----
@@ -127,14 +129,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * sync of only what is new since last time.
      */
     fun onAppOpened() {
-        if (openHandled || user == null) return
+        if (openHandled || backupKey == null) return
         openHandled = true
         recordLocation()
         if (!prefs.initialBackupDone || prefs.syncOnOpen) BackupScheduler.start(ctx)
     }
 
     fun recordLocation() {
-        val u = user ?: return
+        val key = backupKey ?: return
         if (!LocationCollector.hasPermission(ctx)) {
             locationStatus = "Location permission not granted"
             return
@@ -149,7 +151,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             location = loc
             locationStatus = "Saving to cloud…"
             locationStatus = try {
-                Cloud(u.uid).saveLocation(prefs.deviceId, loc)
+                Cloud(key).saveLocation(prefs.deviceId, loc)
                 "Saved to cloud"
             } catch (e: Exception) {
                 "Could not save: ${e.localizedMessage}"
@@ -175,12 +177,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Restore / find phone ----
 
     fun loadDevices() {
-        val u = user ?: return
+        val key = backupKey ?: return
         devicesLoading = true
         devicesError = null
         viewModelScope.launch {
             try {
-                devices = Cloud(u.uid).devices()
+                devices = Cloud(key).devices()
             } catch (e: Exception) {
                 devicesError = e.localizedMessage
             } finally {

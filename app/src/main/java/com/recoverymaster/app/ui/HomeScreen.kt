@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,11 +33,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -45,6 +51,7 @@ import androidx.work.WorkInfo
 import com.recoverymaster.app.MainViewModel
 import com.recoverymaster.app.collect.LocationCollector
 import com.recoverymaster.app.collect.WhatsAppCollector
+import com.recoverymaster.app.data.BackupKey
 import com.recoverymaster.app.data.Kind
 import com.recoverymaster.app.data.KindStats
 import com.recoverymaster.app.work.BackupScheduler
@@ -96,12 +103,12 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Recovery Master", style = MaterialTheme.typography.headlineSmall)
-                    Muted(vm.user?.email.orEmpty())
+                    vm.cloudProjectId?.let { Muted("Cloud: $it") }
                 }
-                TextButton(onClick = vm::signOut) { Text("Sign out") }
             }
 
             BackupSection(context, stats, work, vm)
+            vm.backupKey?.let { BackupKeySection(it) }
 
             // Re-evaluated on every resume so it updates after the user changes permissions in Settings.
             val perms = remember(resumeTick) { permissionSummary(context) }
@@ -162,15 +169,31 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                     "Saves mobile data. Contacts and location are always sent.",
                     vm.wifiOnly, vm::updateWifiOnly,
                 )
-                vm.cloudProjectId?.let { project ->
+                if (vm.cloudProjectId != null) {
+                    var confirm by remember { mutableStateOf(false) }
                     Spacer(Modifier.height(8.dp))
-                    Text("Cloud database: $project", style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = {
-                        vm.disconnectCloud()
-                        // Firebase can only be set up once per run, so close the app; reopen to connect another project.
-                        (context as? Activity)?.finishAndRemoveTask()
-                        Runtime.getRuntime().exit(0)
-                    }) { Text("Disconnect and close app") }
+                    TextButton(onClick = { confirm = true }) { Text("Disconnect this phone…") }
+                    if (confirm) {
+                        AlertDialog(
+                            onDismissRequest = { confirm = false },
+                            title = { Text("Disconnect this phone?") },
+                            text = {
+                                Text(
+                                    "Backups stop on this phone and the app closes. Your data stays in the cloud. " +
+                                        "Make sure you have your backup key: you need it to connect again."
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    vm.disconnect()
+                                    // Firebase can only be set up once per run, so close the app.
+                                    (context as? Activity)?.finishAndRemoveTask()
+                                    Runtime.getRuntime().exit(0)
+                                }) { Text("Disconnect") }
+                            },
+                            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+                        )
+                    }
                 }
             }
 
@@ -178,6 +201,34 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                 Text("Restore & find my phone")
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun BackupKeySection(key: String) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val formatted = BackupKey.format(key)
+    Section("Your backup key") {
+        SelectionContainer {
+            Text(formatted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(4.dp))
+        Muted(
+            "This key is the lock on your backup, instead of an account. Keep a copy off this phone " +
+                "(e.g. email it to yourself). You type it in after a factory reset. If you lose it, it is " +
+                "shown in the Firebase console under Firestore › backups."
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(formatted)) }) { Text("Copy") }
+            OutlinedButton(onClick = {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "Recovery Master backup key")
+                    .putExtra(Intent.EXTRA_TEXT, "Recovery Master backup key: $formatted")
+                context.startActivity(Intent.createChooser(send, "Save backup key"))
+            }) { Text("Share / save") }
         }
     }
 }
