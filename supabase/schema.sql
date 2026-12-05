@@ -33,6 +33,7 @@ create table public.files (
   device_id text not null, item_key text not null,
   kind text, name text, relative_path text, size bigint, modified bigint, date_taken bigint,
   mime text, fingerprint text, storage_path text, uploaded_at timestamptz default now(),
+  storage_project text,  -- which entry in SupabaseConfig.PROJECTS this file's bytes live in
   primary key (device_id, item_key));
 
 create table public.locations (

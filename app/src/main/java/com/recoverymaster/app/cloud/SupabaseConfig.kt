@@ -30,8 +30,8 @@ object SupabaseConfig {
     val PROJECTS: List<SupabaseProject> = listOf(
         // Primary: contacts, SMS, locations, devices, diagnostics, and files.
         SupabaseProject(
-            url = "https://gvlcptubpvjqgbwntuaw.supabase.co",
-            anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd2bGNwdHVicHZqcWdid250dWF3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyOTIxMDgsImV4cCI6MjExMTg2ODEwOH0.paexoLD6LTlNqeCBNK3ODuNwzCUBehhZOX_mnUVI93I",
+            url = "https://utthxpbbaunypldvvaee.supabase.co",
+            anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV0dGh4cGJiYXVueXBsZHZ2YWVlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0ODQwNzEsImV4cCI6MjExMjA2MDA3MX0.3al6udtSJsyf43HKAChzKjtg_QLY6JhauU9KrRCdR-A",
         ),
         // Overflow #1: extra file storage once the primary's free space fills up.
         SupabaseProject(
