@@ -11,6 +11,7 @@ import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.data.Kind
 import com.recoverymaster.app.restore.ContactsRestorer
 import com.recoverymaster.app.restore.MediaRestorer
+import com.recoverymaster.app.config.Features
 import com.recoverymaster.app.restore.SmsRestorer
 import com.recoverymaster.app.restore.WhatsAppRestorer
 import kotlinx.coroutines.CancellationException
@@ -41,7 +42,7 @@ class RestoreWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             summary += "$added contacts added"
         }
 
-        if (inputData.getBoolean(SMS, false)) {
+        if (Features.SMS_BACKUP && inputData.getBoolean(SMS, false)) {
             if (SmsRestorer.isDefaultSmsApp(ctx)) {
                 setProgress(workDataOf("phase" to "Restoring SMS"))
                 val added = SmsRestorer.restore(ctx, cloud.sms(deviceId)) { done, total ->

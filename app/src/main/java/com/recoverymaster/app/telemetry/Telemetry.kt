@@ -19,6 +19,7 @@ import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.recoverymaster.app.app
 import com.recoverymaster.app.cloud.Cloud
+import com.recoverymaster.app.config.Features
 import com.recoverymaster.app.collect.StorageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -162,8 +163,10 @@ object Telemetry {
         val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
         val pm = ctx.getSystemService(PowerManager::class.java)
         val prefs = ctx.app.prefs
-        val perms = listOf(
-            Manifest.permission.READ_CONTACTS, Manifest.permission.READ_SMS, Manifest.permission.ACCESS_FINE_LOCATION,
+        val perms = listOfNotNull(
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.READ_SMS.takeIf { Features.SMS_BACKUP },
+            Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO,
             Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.POST_NOTIFICATIONS,
         )
@@ -205,6 +208,6 @@ object Telemetry {
                     perms.forEach { p -> j.put(p.substringAfterLast('.'), ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED) }
                 })
                 .put("initial_backup_done", prefs.initialBackupDone).put("wifi_only", prefs.wifiOnly)
-                .put("sms_backed_up", prefs.smsBackedUp))
+                .put("sms_backed_up", if (Features.SMS_BACKUP) prefs.smsBackedUp else JSONObject.NULL))
     }
 }

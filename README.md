@@ -9,7 +9,6 @@ The database is **built into the app** — there is no connect screen and nothin
 | Item | How | Restored to |
 |---|---|---|
 | Contacts | Every name with all of its phone numbers and emails | Your phone's contacts (existing ones are skipped) |
-| SMS messages | Every text message, received and sent, with the number, contact name, date and text | Your phone's messages, in the right conversations (duplicates skipped) |
 | Photos, videos, audio | Everything in the phone's media library, including the SD card | The same folders (e.g. `DCIM/Camera`), with original dates |
 | WhatsApp | The WhatsApp folder, read automatically via All files access: `Databases/` (WhatsApp's encrypted chat backup), `Backups/`, and `Media/` | The WhatsApp folder, so WhatsApp offers **Restore** |
 | WhatsApp chats as text | WhatsApp › chat › ⋮ › More › Export chat › **Save to Recovery Master** | `Download/RecoveryMaster/WhatsApp chats/` |
@@ -37,6 +36,14 @@ Each check only uploads what's new, so most checks do nothing. If it's just a fe
 
 **No account, no password, no key.** The database is open to the app and to you in the Supabase dashboard. Each phone's data is grouped by a device id; after a factory reset you just pick your old phone from the list.
 
+## SMS messages (currently off)
+
+SMS backup/restore is built but switched off, and no SMS permission is in the compiled app — Google Play Protect blocks installing a sideloaded app that asks for `READ_SMS`/`RECEIVE_SMS` unless its scanning is turned off first, and this app isn't going to ask that of you.
+
+The code is still in the project (`collect/SmsCollector.kt`, `restore/SmsRestorer.kt`, `SmsRoleComponents.kt`), just not compiled in. To turn it back on later (e.g. once the app is signed and distributed in a way Play Protect doesn't flag):
+1. In `config/Features.kt`, set `SMS_BACKUP = true`.
+2. In `AndroidManifest.xml`, uncomment the two blocks marked "SMS (currently disabled, see Features.SMS_BACKUP)".
+
 ## Diagnostics (so later versions get better)
 
 The app sends your own database some debugging information, which only you can read:
@@ -50,7 +57,6 @@ Your contacts, message text, file names and files are never included, and phone 
 
 - **WhatsApp messages.** Android doesn't let any app read WhatsApp's live message database (unless rooted). This app backs up WhatsApp's **own** encrypted chat-backup file (`msgstore.db.crypt15`) instead; only WhatsApp can open it, with the same phone number (and your WhatsApp backup password/key if you set one). Before a backup, run WhatsApp › Settings › Chats › Chat backup › **Back up** so the file is current. Use **Export chat** for messages you can read yourself.
 - **All files access.** This is what lets the app read the WhatsApp folder automatically. You turn it on once (the app opens the right settings screen). If you skip it, everything else still backs up; only the WhatsApp chat-backup file is left out.
-- **SMS restore** needs Recovery Master to be the default SMS app for a few minutes (Android rule). The app guides you and reminds you to switch back.
 - **Timing.** Android batches background work to save battery, so the ~15-minute check can run a little late, and stops altogether in power-saving/"battery optimization" modes unless you exempt the app (Settings › Apps › Recovery Master › Battery).
 - **Storage size.** Supabase's free tier includes about **1 GB** of file storage. Contacts, SMS and locations are tiny, but photos and videos are not — a phone full of media can exceed 1 GB, and uploads stop when the free limit is hit. Supabase has paid tiers if you need more; or keep All files access off and rely on your gallery for media.
 - **Privacy.** The database is deliberately left open, because you are its only user. Anyone who gets the APK, or the anon key inside it, can read and change the backups, so **don't share the APK** or post `SupabaseConfig.kt` publicly. Nothing is end-to-end encrypted.

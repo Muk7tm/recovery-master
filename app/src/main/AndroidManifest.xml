@@ -31,12 +31,15 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <!-- SMS: read to back up. Writing (restore) is only allowed while this app is the
-         default SMS app, which needs the receive permissions and components below. -->
+    <!-- SMS (currently disabled, see Features.SMS_BACKUP): Google Play Protect blocks
+         installing a sideloaded app that asks for these unless scanning is turned off
+         first, which this app shouldn't ask of its own user. Restore by setting
+         Features.SMS_BACKUP = true and uncommenting this block.
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_MMS" />
     <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
+    -->
 
     <!-- Location of the phone each time the app is opened -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -84,7 +87,9 @@
             </intent-filter>
         </activity>
 
-        <!-- Needed so Android lets this app be the default SMS app while restoring SMS -->
+        <!-- SMS components (currently disabled, see Features.SMS_BACKUP and the
+             permissions comment above). These let Android make this app the default
+             SMS app, which restoring SMS needs; restore together with the permissions.
         <activity
             android:name=".SmsComposeActivity"
             android:exported="true">
@@ -129,6 +134,7 @@
                 <data android:scheme="mmsto" />
             </intent-filter>
         </service>
+        -->
 
         <receiver
             android:name=".work.BootReceiver"

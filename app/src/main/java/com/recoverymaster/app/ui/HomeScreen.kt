@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import com.recoverymaster.app.MainViewModel
 import com.recoverymaster.app.collect.BatteryAccess
+import com.recoverymaster.app.config.Features
 import com.recoverymaster.app.collect.LocationCollector
 import com.recoverymaster.app.collect.StorageAccess
 import com.recoverymaster.app.data.Kind
@@ -56,7 +57,7 @@ import com.recoverymaster.app.work.ScanWorker
 private fun allPermissions(): Array<String> = buildList {
     add(Manifest.permission.READ_CONTACTS)
     add(Manifest.permission.WRITE_CONTACTS)
-    add(Manifest.permission.READ_SMS)
+    if (Features.SMS_BACKUP) add(Manifest.permission.READ_SMS)
     add(Manifest.permission.ACCESS_FINE_LOCATION)
     add(Manifest.permission.ACCESS_COARSE_LOCATION)
     if (Build.VERSION.SDK_INT >= 33) {
@@ -158,7 +159,7 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                         }
                         OutlinedButton(onClick = { openAppSettings(context) }) { Text("App settings") }
                     }
-                    if (perms.any { !it.second }) {
+                    if (Features.SMS_BACKUP && perms.any { !it.second }) {
                         Spacer(Modifier.height(6.dp))
                         Muted("If \"Allow\" does nothing for SMS, open App settings › ⋮ › Allow restricted settings, then try again.")
                     }
@@ -221,7 +222,7 @@ private fun BackupSection(context: Context, stats: List<KindStats>, work: List<W
         }
         Spacer(Modifier.height(8.dp))
         val byKind = stats.associateBy { it.kind }
-        val smsCount = vm.prefs.smsBackedUp
+        val smsCount = if (Features.SMS_BACKUP) vm.prefs.smsBackedUp else 0
         if (smsCount > 0) Text("${Kind.label(Kind.SMS)}: $smsCount backed up", style = MaterialTheme.typography.bodyMedium)
         listOf(Kind.CONTACT, Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.WHATSAPP, Kind.WHATSAPP_EXPORT).forEach { k ->
             val s = byKind[k] ?: return@forEach
@@ -261,10 +262,10 @@ private fun backupStatus(work: List<WorkInfo>): Status {
 
 private fun permissionSummary(context: Context): List<Pair<String, Boolean>> = listOf(
     "Contacts" to ScanWorker.granted(context, Manifest.permission.READ_CONTACTS),
-    "SMS messages" to ScanWorker.granted(context, Manifest.permission.READ_SMS),
     "Photos, videos & audio" to ScanWorker.hasMediaPermission(context),
     "Location" to LocationCollector.hasPermission(context),
-) + if (Build.VERSION.SDK_INT >= 33) {
+) + (if (Features.SMS_BACKUP) listOf("SMS messages" to ScanWorker.granted(context, Manifest.permission.READ_SMS)) else emptyList()) +
+    if (Build.VERSION.SDK_INT >= 33) {
     listOf("Notifications (progress)" to ScanWorker.granted(context, Manifest.permission.POST_NOTIFICATIONS))
 } else emptyList()
 

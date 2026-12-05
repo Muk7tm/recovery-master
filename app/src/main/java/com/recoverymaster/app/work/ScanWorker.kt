@@ -18,6 +18,7 @@ import com.recoverymaster.app.collect.FileCandidate
 import com.recoverymaster.app.collect.MediaCollector
 import com.recoverymaster.app.collect.ReadableExports
 import com.recoverymaster.app.collect.SmsCollector
+import com.recoverymaster.app.config.Features
 import com.recoverymaster.app.collect.StorageAccess
 import com.recoverymaster.app.collect.WhatsAppCollector
 import com.recoverymaster.app.data.BackupItem
@@ -98,7 +99,9 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         // 2. SMS: upload everything newer than the last message already sent.
-        if (granted(ctx, Manifest.permission.READ_SMS)) {
+        // Disabled for now (see Features.SMS_BACKUP): the permissions it needs aren't
+        // declared in the manifest, so this block never actually runs.
+        if (Features.SMS_BACKUP && granted(ctx, Manifest.permission.READ_SMS)) {
             val messages = SmsCollector.collect(ctx, prefs.smsLastId)
             var sent = 0
             for (chunk in messages.chunked(400)) {

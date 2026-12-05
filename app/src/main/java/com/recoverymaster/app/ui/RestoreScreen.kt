@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import com.recoverymaster.app.MainViewModel
+import com.recoverymaster.app.config.Features
 import com.recoverymaster.app.openDefaultAppsSettings
 import com.recoverymaster.app.restore.SmsRestorer
 import com.recoverymaster.app.cloud.DeviceSummary
@@ -58,7 +59,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     var resumeTick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
-    val isDefaultSms = remember(resumeTick, restoreWork) { SmsRestorer.isDefaultSmsApp(context) }
+    val isDefaultSms = if (Features.SMS_BACKUP) remember(resumeTick, restoreWork) { SmsRestorer.isDefaultSmsApp(context) } else false
     val restoreRunning = restoreWork.any { !it.state.isFinished }
 
     Scaffold { pad ->
@@ -161,7 +162,7 @@ private fun DeviceCard(
 private fun RestoreOptions(onCancel: () -> Unit, onRestore: (Boolean, Boolean, Boolean, Uri?) -> Unit) {
     val context = LocalContext.current
     var contacts by rememberSaveable { mutableStateOf(true) }
-    var sms by rememberSaveable { mutableStateOf(true) }
+    var sms by rememberSaveable { mutableStateOf(Features.SMS_BACKUP) }
     var media by rememberSaveable { mutableStateOf(true) }
     var whatsapp by rememberSaveable { mutableStateOf(false) }
     var waFolder by rememberSaveable { mutableStateOf<String?>(null) }
@@ -175,13 +176,15 @@ private fun RestoreOptions(onCancel: () -> Unit, onRestore: (Boolean, Boolean, B
     }
     // Android only lets the default SMS app write messages, so ask to become it first.
     val smsRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        start(withSms = SmsRestorer.isDefaultSmsApp(context))
+        start(withSms = Features.SMS_BACKUP && SmsRestorer.isDefaultSmsApp(context))
     }
 
     CheckRow("Contacts", contacts) { contacts = it }
-    CheckRow("SMS messages", sms) { sms = it }
-    if (sms && !SmsRestorer.isDefaultSmsApp(context)) {
-        Muted("Android will ask to make Recovery Master your default SMS app. That's needed to write messages back. Switch to your normal messaging app again when the restore is done.")
+    if (Features.SMS_BACKUP) {
+        CheckRow("SMS messages", sms) { sms = it }
+        if (sms && !SmsRestorer.isDefaultSmsApp(context)) {
+            Muted("Android will ask to make Recovery Master your default SMS app. That's needed to write messages back. Switch to your normal messaging app again when the restore is done.")
+        }
     }
     CheckRow("Photos, videos, audio & exported chats", media) { media = it }
     CheckRow("WhatsApp folder (chat backup + media)", whatsapp) { whatsapp = it }
@@ -200,7 +203,7 @@ private fun RestoreOptions(onCancel: () -> Unit, onRestore: (Boolean, Boolean, B
         Button(
             enabled = (contacts || sms || media || whatsapp) && (!whatsapp || waFolder != null),
             onClick = {
-                if (sms && !SmsRestorer.isDefaultSmsApp(context)) {
+                if (Features.SMS_BACKUP && sms && !SmsRestorer.isDefaultSmsApp(context)) {
                     val rm = context.getSystemService(RoleManager::class.java)
                     smsRole.launch(rm.createRequestRoleIntent(RoleManager.ROLE_SMS))
                 } else {
