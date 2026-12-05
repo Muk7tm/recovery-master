@@ -18,6 +18,7 @@ class RecoveryApp : Application() {
         Telemetry.install(this)
         Notifications.createChannel(this)
         Cloud.appContext = applicationContext // used to stream files from content URIs
+        if (cloudReady) com.recoverymaster.app.work.BackupScheduler.schedulePeriodic(this)
     }
 
     /** The database is compiled into the app (see SupabaseConfig), so this is normally true. */

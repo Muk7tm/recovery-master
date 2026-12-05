@@ -16,6 +16,11 @@ import java.io.FileNotFoundException
 /** Uploads every PENDING file, smallest first, and marks each one DONE so it is never sent again. */
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
+    companion object {
+        /** Below this many pending files, a backup runs with no system notification at all. */
+        private const val QUIET_BACKUP_THRESHOLD = 15
+    }
+
     override suspend fun doWork(): Result = try {
         execute()
     } catch (e: CancellationException) {
@@ -37,7 +42,10 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val total = dao.pendingCount(Kind.FILES)
         var done = 0
         var failed = 0
-        if (total > 0) trySetForeground(Notifications.BACKUP_ID, "Backing up your phone", "0 of $total files", 0, total)
+        // A quick top-up of a few new photos/messages backs up quietly, with no notification.
+        // Only a backup big enough to risk being stopped by Android shows progress.
+        val showProgress = total > QUIET_BACKUP_THRESHOLD
+        if (showProgress) trySetForeground(Notifications.BACKUP_ID, "Backing up your phone", "0 of $total files", 0, total)
 
         while (!isStopped) {
             val batch = dao.pending(Kind.FILES, 25)
@@ -60,7 +68,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 }
                 done++
                 setProgress(workDataOf("phase" to "Uploading", "done" to done, "total" to total))
-                if (done % 5 == 0 || done == total) {
+                if (showProgress && (done % 5 == 0 || done == total)) {
                     trySetForeground(Notifications.BACKUP_ID, "Backing up your phone", "$done of $total files", done, total)
                 }
             }

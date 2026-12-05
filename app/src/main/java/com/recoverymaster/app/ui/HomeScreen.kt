@@ -151,7 +151,7 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                 }
             } else {
                 Section("Backing up automatically") {
-                    Text("✓  Everything is on. Your phone backs up on its own — nothing to tap.")
+                    Text("✓  Everything is on. Your phone backs up on its own, roughly every 15 minutes and after every restart — nothing to tap, and no notification unless a backup is actually large.")
                     vm.location?.let {
                         Spacer(Modifier.height(6.dp))
                         Muted("Last location: %.5f, %.5f · ${formatTime(it.time)}".format(it.latitude, it.longitude))

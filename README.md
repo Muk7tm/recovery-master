@@ -2,7 +2,7 @@
 
 A personal Android backup app. It copies your phone's contacts, SMS messages, photos, videos, audio files, WhatsApp backup and media, and your phone's location into **your own [Supabase](https://supabase.com) project** (free, no credit card), so you can restore everything after a factory reset or check where your phone was last seen.
 
-The database is **built into the app** — there is no connect screen and nothing to set up at launch. After you grant permissions once, it backs up on its own.
+The database is **built into the app** — there is no connect screen and nothing to set up at launch. After you grant permissions once, it backs up on its own: right away, again roughly every 15 minutes, and again every time the phone restarts — with no notification unless there is a genuinely large amount to upload.
 
 ## What it backs up
 
@@ -14,6 +14,15 @@ The database is **built into the app** — there is no connect screen and nothin
 | WhatsApp | The WhatsApp folder, read automatically via All files access: `Databases/` (WhatsApp's encrypted chat backup), `Backups/`, and `Media/` | The WhatsApp folder, so WhatsApp offers **Restore** |
 | WhatsApp chats as text | WhatsApp › chat › ⋮ › More › Export chat › **Save to Recovery Master** | `Download/RecoveryMaster/WhatsApp chats/` |
 | Location | Logged every time the app is opened | Shown under **Restore & find my phone**, and in the Supabase dashboard |
+
+## Backing up without opening the app
+
+Once set up, the phone keeps itself backed up on its own:
+- **Every ~15 minutes** (Android's shortest allowed interval for this), while it has a network connection.
+- **Every time the phone restarts.**
+- **Every time you open the app**, as before.
+
+Each check only uploads what's new, so most checks do nothing. If it's just a few new photos or messages, it backs up silently, with no notification. A genuinely large backup (e.g. the first one, or after adding a lot of media) shows the usual progress notification, because Android can otherwise stop it partway through.
 
 **No account, no password, no key.** The database is open to the app and to you in the Supabase dashboard. Each phone's data is grouped by a device id; after a factory reset you just pick your old phone from the list.
 
@@ -31,6 +40,7 @@ Your contacts, message text, file names and files are never included, and phone 
 - **WhatsApp messages.** Android doesn't let any app read WhatsApp's live message database (unless rooted). This app backs up WhatsApp's **own** encrypted chat-backup file (`msgstore.db.crypt15`) instead; only WhatsApp can open it, with the same phone number (and your WhatsApp backup password/key if you set one). Before a backup, run WhatsApp › Settings › Chats › Chat backup › **Back up** so the file is current. Use **Export chat** for messages you can read yourself.
 - **All files access.** This is what lets the app read the WhatsApp folder automatically. You turn it on once (the app opens the right settings screen). If you skip it, everything else still backs up; only the WhatsApp chat-backup file is left out.
 - **SMS restore** needs Recovery Master to be the default SMS app for a few minutes (Android rule). The app guides you and reminds you to switch back.
+- **Timing.** Android batches background work to save battery, so the ~15-minute check can run a little late, and stops altogether in power-saving/"battery optimization" modes unless you exempt the app (Settings › Apps › Recovery Master › Battery).
 - **Storage size.** Supabase's free tier includes about **1 GB** of file storage. Contacts, SMS and locations are tiny, but photos and videos are not — a phone full of media can exceed 1 GB, and uploads stop when the free limit is hit. Supabase has paid tiers if you need more; or keep All files access off and rely on your gallery for media.
 - **Privacy.** The database is deliberately left open, because you are its only user. Anyone who gets the APK, or the anon key inside it, can read and change the backups, so **don't share the APK** or post `SupabaseConfig.kt` publicly. Nothing is end-to-end encrypted.
 
