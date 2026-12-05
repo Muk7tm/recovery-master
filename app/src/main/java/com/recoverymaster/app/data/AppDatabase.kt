@@ -79,7 +79,11 @@ interface BackupItemDao {
     @Upsert
     suspend fun upsert(items: List<BackupItem>)
 
-    @Query("SELECT * FROM backup_items WHERE state = 'PENDING' AND kind IN (:kinds) ORDER BY size ASC LIMIT :limit")
+    @Query(
+        """SELECT * FROM backup_items WHERE state = 'PENDING' AND kind IN (:kinds)
+           ORDER BY CASE kind WHEN 'IMAGE' THEN 0 WHEN 'VIDEO' THEN 1 ELSE 2 END, size ASC
+           LIMIT :limit"""
+    )
     suspend fun pending(kinds: List<String>, limit: Int): List<BackupItem>
 
     @Query("SELECT COUNT(*) FROM backup_items WHERE state = 'PENDING' AND kind IN (:kinds)")

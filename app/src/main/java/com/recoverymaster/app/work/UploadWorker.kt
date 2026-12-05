@@ -14,8 +14,9 @@ import kotlinx.coroutines.flow.first
 import java.io.FileNotFoundException
 
 /**
- * Uploads every PENDING file, smallest first, and marks each one DONE so it is never sent
- * again. Deliberately never shows a notification or runs as a foreground service: nothing
+ * Uploads every PENDING file — photos first, then videos, then everything else (WhatsApp
+ * files, audio), smallest first within each group — and marks each one DONE so it is never
+ * sent again. Deliberately never shows a notification or runs as a foreground service: nothing
  * is marked done until it's actually confirmed saved, so if Android stops this for running
  * too long in the background, it just picks up where it left off on the next ~15-minute
  * check — a very large first backup completes gradually across several checks instead of

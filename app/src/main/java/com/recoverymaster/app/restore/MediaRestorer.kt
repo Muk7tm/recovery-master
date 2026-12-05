@@ -40,7 +40,7 @@ class MediaRestorer(private val context: Context, private val cloud: Cloud) {
         } ?: error("Could not create ${f.name}")
 
         try {
-            resolver.openOutputStream(uri)!!.use { out -> cloud.download(f.storagePath, out) }
+            resolver.openOutputStream(uri)!!.use { out -> cloud.download(f.storageProjectIndex, f.storagePath, out) }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (e: Exception) {
             resolver.delete(uri, null, null)

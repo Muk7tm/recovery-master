@@ -9,6 +9,7 @@ import com.recoverymaster.app.collect.PhoneNumber
 import com.recoverymaster.app.collect.SmsRecord
 import com.recoverymaster.app.collect.sha1
 import com.recoverymaster.app.data.BackupItem
+import com.recoverymaster.app.data.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
@@ -31,15 +32,20 @@ import java.util.concurrent.TimeUnit
  * Talks to Supabase over its REST API. The project URL and anon key are compiled in (see
  * [SupabaseConfig]), so there is no setup screen, no login and no backup key. The
  * database is open to the app; each phone's data is grouped by its device id.
+ *
+ * Contacts, SMS, locations, devices and diagnostics always go to [SupabaseConfig.PRIMARY].
+ * File bytes (Storage) can go to any configured project: see [uploadToStorageWithFallback].
  */
 class Cloud {
 
-    private val headers = Headers.Builder()
-        .add("apikey", SupabaseConfig.ANON_KEY)
-        .add("Authorization", "Bearer ${SupabaseConfig.ANON_KEY}")
+    private fun headersFor(project: SupabaseProject) = Headers.Builder()
+        .add("apikey", project.anonKey)
+        .add("Authorization", "Bearer ${project.anonKey}")
         .build()
 
-    private fun rest(path: String) = "${SupabaseConfig.restUrl}/$path"
+    private val headers = headersFor(SupabaseConfig.PRIMARY)
+
+    private fun rest(path: String) = "${SupabaseConfig.PRIMARY.restUrl}/$path"
 
     private suspend fun postRows(table: String, onConflict: String?, rows: JSONArray) = withContext(Dispatchers.IO) {
         val url = rest(table) + if (onConflict != null) "?on_conflict=$onConflict" else ""
@@ -156,44 +162,81 @@ class Cloud {
         val id = sha1(item.key)
         val safeName = item.displayName.replace(Regex("""[\\/#?%\s]"""), "_").take(120)
         val path = "$deviceId/${item.kind.lowercase()}/${id}_$safeName"
-        uploadToStorage(path, Uri.parse(item.sourceUri), item.mime)
+        val projectIndex = uploadToStorageWithFallback(path, Uri.parse(item.sourceUri), item.mime)
         postRows("files", "device_id,item_key", jsonArr(JSONObject().apply {
             put("device_id", deviceId); put("item_key", item.key); put("kind", item.kind)
             put("name", item.displayName); put("relative_path", item.relativePath)
             put("size", item.size); put("modified", item.modified); put("date_taken", item.dateTaken)
             put("mime", item.mime); put("fingerprint", item.fingerprint); put("storage_path", path)
+            put("storage_project", projectIndex.toString())
         }))
         return path
     }
 
-    suspend fun uploadReadable(deviceId: String, file: File, mime: String) =
-        uploadToStorage("$deviceId/readable/${file.name}", Uri.fromFile(file), mime)
+    suspend fun uploadReadable(deviceId: String, file: File, mime: String) {
+        uploadToStorageWithFallback("$deviceId/readable/${file.name}", Uri.fromFile(file), mime)
+    }
 
     suspend fun remoteFingerprints(deviceId: String): Map<String, String> =
         getRows("files", "device_id=eq.$deviceId&select=item_key,fingerprint")
             .objects().associate { it.optString("item_key") to it.optString("fingerprint") }
 
     suspend fun files(deviceId: String): List<RemoteFile> =
-        getRows("files", "device_id=eq.$deviceId&select=kind,name,relative_path,size,date_taken,mime,storage_path").map { o ->
+        getRows(
+            "files",
+            "device_id=eq.$deviceId&select=kind,name,relative_path,size,date_taken,mime,storage_path,storage_project",
+        ).map { o ->
             RemoteFile(
                 kind = o.optString("kind"), name = o.optString("name"),
                 relativePath = o.optString("relative_path"), size = o.optLong("size"),
                 dateTaken = o.optLong("date_taken"), mime = o.optString("mime").ifEmpty { null },
                 storagePath = o.optString("storage_path"),
+                // Older rows (uploaded before multi-project storage existed) have no value here: they're on PRIMARY.
+                storageProjectIndex = o.optString("storage_project").toIntOrNull() ?: 0,
             )
         }
 
-    // ---- storage ----
+    // ---- storage (can span more than one Supabase project; see SupabaseConfig) ----
 
-    private suspend fun uploadToStorage(path: String, uri: Uri, mime: String?) = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("${SupabaseConfig.storageUrl}/object/${SupabaseConfig.BUCKET}/$path")
-            .headers(headers).addHeader("x-upsert", "true").post(uriBody(uri, mime)).build()
-        client.newCall(req).execute().use { check(it, "upload file") }
+    /**
+     * Uploads to whichever project is currently "active" (remembered in [Prefs], so a
+     * full project isn't retried on every single file), falling back to the next one(s)
+     * in [SupabaseConfig.PROJECTS] if that project's Storage is full. Returns the index
+     * of the project the file actually landed in, to save alongside it.
+     */
+    private suspend fun uploadToStorageWithFallback(path: String, uri: Uri, mime: String?): Int {
+        val prefs = Prefs(appContext)
+        val start = prefs.activeStorageProject.coerceIn(0, SupabaseConfig.PROJECTS.lastIndex)
+        var lastError: Exception? = null
+        for (offset in SupabaseConfig.PROJECTS.indices) {
+            val index = (start + offset) % SupabaseConfig.PROJECTS.size
+            try {
+                uploadToStorage(SupabaseConfig.PROJECTS[index], path, uri, mime)
+                if (index != prefs.activeStorageProject) prefs.activeStorageProject = index
+                return index
+            } catch (e: StorageFullException) {
+                lastError = e // this project is full: try the next one configured, if any
+            }
+        }
+        throw lastError ?: IOException("No Supabase project is configured")
     }
 
-    suspend fun download(storagePath: String, out: OutputStream) = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("${SupabaseConfig.storageUrl}/object/${SupabaseConfig.BUCKET}/$storagePath")
-            .headers(headers).get().build()
+    private suspend fun uploadToStorage(project: SupabaseProject, path: String, uri: Uri, mime: String?) =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url("${project.storageUrl}/object/${SupabaseConfig.BUCKET}/$path")
+                .headers(headersFor(project)).addHeader("x-upsert", "true").post(uriBody(uri, mime)).build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) return@use
+                val body = resp.body?.string().orEmpty()
+                if (isStorageFullError(resp.code, body)) throw StorageFullException(body)
+                throw IOException("upload file failed (${resp.code}): ${body.take(200)}")
+            }
+        }
+
+    suspend fun download(storageProjectIndex: Int, storagePath: String, out: OutputStream) = withContext(Dispatchers.IO) {
+        val project = SupabaseConfig.PROJECTS.getOrElse(storageProjectIndex) { SupabaseConfig.PRIMARY }
+        val req = Request.Builder().url("${project.storageUrl}/object/${SupabaseConfig.BUCKET}/$storagePath")
+            .headers(headersFor(project)).get().build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("download failed (${resp.code})")
             resp.body!!.byteStream().use { it.copyTo(out, 256 * 1024) }
@@ -306,4 +349,22 @@ data class DeviceSummary(
 data class RemoteFile(
     val kind: String, val name: String, val relativePath: String, val size: Long,
     val dateTaken: Long, val mime: String?, val storagePath: String,
+    /** Which entry in [SupabaseConfig.PROJECTS] this file's bytes are stored in. */
+    val storageProjectIndex: Int = 0,
 )
+
+/** Thrown when a Supabase project's Storage is full, so the caller can try the next project. */
+private class StorageFullException(message: String) : IOException(message)
+
+/**
+ * Best-effort: Supabase doesn't document one single error for "this project's free Storage
+ * is full", so this matches on the status codes and wording it's known to use for it. If a
+ * project's uploads keep silently moving to the next one when it still has room, or a
+ * genuinely full project isn't detected, this is the pattern to adjust.
+ */
+private fun isStorageFullError(code: Int, body: String): Boolean {
+    if (code == 413 || code == 507) return true
+    val b = body.lowercase()
+    return (code == 400 || code == 403) &&
+        listOf("quota", "storage limit", "insufficient storage", "payload too large", "exceeded").any { it in b }
+}

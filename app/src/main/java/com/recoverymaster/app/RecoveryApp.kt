@@ -26,7 +26,7 @@ class RecoveryApp : Application() {
 
     /** Shown on the home screen so you can see which project the app is wired to. */
     val cloudProjectHost: String?
-        get() = SupabaseConfig.PROJECT_URL.removePrefix("https://").removeSuffix("/").takeIf { cloudReady }
+        get() = SupabaseConfig.PRIMARY.url.removePrefix("https://").removeSuffix("/").takeIf { cloudReady }
 }
 
 val Context.app: RecoveryApp get() = applicationContext as RecoveryApp

@@ -9,7 +9,7 @@ The database is **built into the app** — there is no connect screen and nothin
 | Item | How | Restored to |
 |---|---|---|
 | Contacts | Every name with all of its phone numbers and emails | Your phone's contacts (existing ones are skipped) |
-| Photos, videos, audio | Everything in the phone's media library, including the SD card | The same folders (e.g. `DCIM/Camera`), with original dates |
+| Photos, videos, audio | Everything in the phone's media library, including the SD card. **Uploaded in this order: photos first, then videos, then everything else** (audio, WhatsApp files), so the most important things finish first if a backup takes a while or gets interrupted | The same folders (e.g. `DCIM/Camera`), with original dates |
 | WhatsApp | The WhatsApp folder, read automatically via All files access: `Databases/` (WhatsApp's encrypted chat backup), `Backups/`, and `Media/` | The WhatsApp folder, so WhatsApp offers **Restore** |
 | WhatsApp chats as text | WhatsApp › chat › ⋮ › More › Export chat › **Save to Recovery Master** | `Download/RecoveryMaster/WhatsApp chats/` |
 | Location | Logged every time the app is opened, **and** every ~15 minutes / after every restart in the background, so it's findable even without opening the app once lost | Shown under **Restore & find my phone**, and in the Supabase dashboard |
@@ -37,6 +37,21 @@ Each check only uploads what's new, so most checks do nothing. Backups never sho
 **Finding a lost phone.** Every ~15-minute check, and the one right after a restart, also reports the phone's current location and some diagnostics (see below) — not just location logged when you open the app. This is what makes "last known location" actually useful for a phone you no longer have: it keeps updating on its own for as long as the phone has a network connection and isn't powered off. The app asks once for **location "all the time"** (a separate, stricter permission from ordinary location) — without it, Android can block these background location reads once the app has been closed for a while. This still has real limits: it needs the phone to have signal, GPS/location turned on, and not be factory-reset or powered off by whoever has it; it isn't a substitute for Google's own Find My Device.
 
 **No account, no password, no key.** The database is open to the app and to you in the Supabase dashboard. Each phone's data is grouped by a device id; after a factory reset you just pick your old phone from the list.
+
+## More than one Supabase project (beating the 1 GB free storage limit)
+
+The app can spread **files** (photos, videos, audio, WhatsApp) across more than one Supabase project, so you're not stuck at one project's free 1 GB once it fills up. Contacts, SMS, locations and diagnostics always stay in a single **primary** project — only file *storage* is split.
+
+How it decides where a file goes: it keeps uploading to whichever project it last used, and only tries the next configured project if that one's Storage is actually full. Each file remembers which project it landed in, so restoring downloads it from the right place automatically — you don't have to track this yourself.
+
+**To add another project** once your primary's Storage is getting full:
+1. Create a new, separate Supabase project (free, no credit card, same as the first).
+2. In it, run [`supabase/storage-overflow.sql`](supabase/storage-overflow.sql) once — just the storage bucket, since this project only ever holds file bytes.
+3. Add its Project URL and anon key as a new entry at the end of `SupabaseConfig.PROJECTS` in `app/src/main/java/com/recoverymaster/app/cloud/SupabaseConfig.kt`, rebuild, and install.
+
+⚠️ **Never remove or reorder an entry in `PROJECTS`** once it's been used — a file remembers its project by *position* in that list (first entry, second entry, …), not by name. Only ever add new ones at the end.
+
+One-time setup for this feature itself, even if you never add a second project: run [`supabase/multi-storage.sql`](supabase/multi-storage.sql) once in your **primary** project (it just adds one column, and is safe on a database that already has real data in it) — **required**, not optional: without it, file backups stop working entirely, not just overflow to a second project.
 
 ## SMS messages (currently off)
 

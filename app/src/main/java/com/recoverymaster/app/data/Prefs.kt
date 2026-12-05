@@ -36,6 +36,11 @@ class Prefs(private val context: Context) {
         get() = sp.getBoolean("background_location_asked", false)
         set(v) = sp.edit().putBoolean("background_location_asked", v).apply()
 
+    /** Which entry in SupabaseConfig.PROJECTS new files are uploaded to (moves on once one fills up). */
+    var activeStorageProject: Int
+        get() = sp.getInt("active_storage_project", 0)
+        set(v) = sp.edit().putInt("active_storage_project", v).apply()
+
     /** Whether contacts.vcf / messages.csv are up to date in the cloud. */
     var contactsExported: Boolean
         get() = sp.getBoolean("contacts_exported", false)

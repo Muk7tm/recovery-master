@@ -30,7 +30,7 @@ class WhatsAppRestorer(private val context: Context, private val cloud: Cloud, t
         // application/octet-stream keeps the file name exactly as it was (no extension added).
         val file = dir.createFile("application/octet-stream", f.name) ?: error("Could not create ${f.name}")
         try {
-            context.contentResolver.openOutputStream(file.uri)!!.use { cloud.download(f.storagePath, it) }
+            context.contentResolver.openOutputStream(file.uri)!!.use { cloud.download(f.storageProjectIndex, f.storagePath, it) }
         } catch (e: Exception) {
             file.delete()
             throw e
