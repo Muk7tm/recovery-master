@@ -131,14 +131,6 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
     val bgLocation = remember(resumeTick) { BackgroundLocationAccess.granted(context) }
     val everythingGranted = perms.all { it.second } && allFiles && battery && bgLocation
 
-    LaunchedEffect(everythingGranted) {
-        if (everythingGranted) {
-            vm.onAppOpened()
-            kotlinx.coroutines.delay(1500) // let WorkManager & foreground service start cleanly
-            (context as? Activity)?.moveTaskToBack(true)
-        }
-    }
-
     Scaffold { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)
