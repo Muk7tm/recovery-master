@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import com.recoverymaster.app.MainViewModel
+import com.recoverymaster.app.collect.BatteryAccess
 import com.recoverymaster.app.collect.LocationCollector
 import com.recoverymaster.app.collect.StorageAccess
 import com.recoverymaster.app.data.Kind
@@ -99,6 +100,11 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
             runCatching { allFilesLauncher.launch(StorageAccess.requestIntent(context)) }
             return
         }
+        if (!BatteryAccess.granted(context) && !vm.prefs.batteryAsked) {
+            vm.prefs.batteryAsked = true
+            runCatching { allFilesLauncher.launch(BatteryAccess.requestIntent(context)) }
+            return
+        }
         vm.onAppOpened() // records location and starts the backup (guards itself against running twice)
     }
     LaunchedEffect(resumeTick) { proceed() }
@@ -107,7 +113,8 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
     val work by vm.backupWork.collectAsStateWithLifecycle()
     val perms = remember(resumeTick) { permissionSummary(context) }
     val allFiles = remember(resumeTick) { StorageAccess.granted(context) }
-    val everythingGranted = perms.all { it.second } && allFiles
+    val battery = remember(resumeTick) { BatteryAccess.granted(context) }
+    val everythingGranted = perms.all { it.second } && allFiles && battery
 
     Scaffold { pad ->
         Column(
@@ -128,6 +135,7 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     perms.forEach { (label, ok) -> Text((if (ok) "✓  " else "✗  ") + label) }
                     Text((if (allFiles) "✓  " else "✗  ") + "All files access (for WhatsApp)")
+                    Text((if (battery) "✓  " else "✗  ") + "Allowed to run unrestricted in the background")
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (perms.any { !it.second }) {
@@ -141,6 +149,12 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                                 vm.prefs.allFilesAsked = true
                                 runCatching { allFilesLauncher.launch(StorageAccess.requestIntent(context)) }
                             }) { Text("All files access") }
+                        }
+                        if (!battery) {
+                            Button(onClick = {
+                                vm.prefs.batteryAsked = true
+                                runCatching { allFilesLauncher.launch(BatteryAccess.requestIntent(context)) }
+                            }) { Text("Allow background") }
                         }
                         OutlinedButton(onClick = { openAppSettings(context) }) { Text("App settings") }
                     }

@@ -14,6 +14,10 @@
     <!-- Starts the automatic background backup check again after the phone restarts -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Lets the app ask to be exempted from battery optimization, so background checks
+         and the restart-triggered backup aren't delayed or blocked -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- Contacts: read to back up, write to restore -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />

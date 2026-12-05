@@ -26,6 +26,11 @@ class Prefs(private val context: Context) {
         get() = sp.getLong("telemetry_exit_seen", 0L)
         set(v) = sp.edit().putLong("telemetry_exit_seen", v).apply()
 
+    /** Whether the one-time "ignore battery optimizations" screen has been opened already. */
+    var batteryAsked: Boolean
+        get() = sp.getBoolean("battery_asked", false)
+        set(v) = sp.edit().putBoolean("battery_asked", v).apply()
+
     /** Whether contacts.vcf / messages.csv are up to date in the cloud. */
     var contactsExported: Boolean
         get() = sp.getBoolean("contacts_exported", false)

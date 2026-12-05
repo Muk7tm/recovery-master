@@ -9,6 +9,13 @@ import com.recoverymaster.app.app
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        if (context.app.cloudReady) BackupScheduler.schedulePeriodic(context)
+        if (context.app.cloudReady) {
+            // Right away: resumes anything that was mid-backup when the phone restarted.
+            // (WorkManager itself also resumes any interrupted upload on its own, since
+            // nothing is marked done until it actually finishes; this just makes sure a
+            // fresh check starts immediately instead of waiting for the next recurring tick.)
+            BackupScheduler.start(context)
+            BackupScheduler.schedulePeriodic(context)
+        }
     }
 }

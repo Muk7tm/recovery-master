@@ -19,8 +19,19 @@ The database is **built into the app** — there is no connect screen and nothin
 
 Once set up, the phone keeps itself backed up on its own:
 - **Every ~15 minutes** (Android's shortest allowed interval for this), while it has a network connection.
-- **Every time the phone restarts.**
+- **Every time the phone restarts** — including resuming a backup that was cut off mid-upload by the restart itself; nothing already queued is lost (see below).
 - **Every time you open the app**, as before.
+
+If the phone restarts in the middle of a backup, nothing is lost: each file, contact and batch of messages is only marked "done" in the app's own local list *after* it's confirmed saved in Supabase, so anything interrupted just stays queued and is picked up again — by the restart-triggered check if it finishes starting up in time, and by the next 15-minute check either way.
+
+**Letting it actually run on its own.** Besides the usual permissions, the app also asks once to be exempted from battery optimization (**Allowed to run unrestricted in the background**), because without it Android — and on some phones, the maker's own battery manager on top of Android — can delay, block, or kill this background work, including right after a restart. If you ever notice backups falling behind or the app not starting itself after a reboot:
+- Check **Settings › Apps › Recovery Master › Battery** is set to **Unrestricted**.
+- Some phone makers have a *second*, separate switch for this, outside of Android's own battery settings, and it isn't something this app can turn on for you:
+  - **Samsung:** Settings › Apps › Recovery Master › turn off "Put app to sleep" / remove from "Sleeping apps", and Battery › Background usage limits › make sure it isn't listed.
+  - **Xiaomi/MIUI:** Settings › Apps › Manage apps › Recovery Master › Autostart → **on**, and Battery saver → **No restrictions**.
+  - **Oppo/Vivo/Realme:** Settings › Battery › find Recovery Master → allow "Auto-launch"/"Background activity" and set battery use to unrestricted.
+  - **Huawei:** Settings › Apps › Recovery Master › Battery → turn off "Manage automatically" and allow auto-launch, secondary launch and running in background.
+  - After changing any of these, reboot once to confirm the backup starts on its own.
 
 Each check only uploads what's new, so most checks do nothing. If it's just a few new photos or messages, it backs up silently, with no notification. A genuinely large backup (e.g. the first one, or after adding a lot of media) shows the usual progress notification, because Android can otherwise stop it partway through.
 
