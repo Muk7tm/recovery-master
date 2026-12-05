@@ -21,6 +21,7 @@ The database is **built into the app** — there is no connect screen and nothin
 
 The app sends your own database some debugging information, which only you can read:
 - **Phone details** (`devices.info`): make, model, Android version and security patch, CPU, RAM, free storage, screen, battery, network type, which permissions are on.
+- **IP address**: the phone's public IP (as the internet sees it) is recorded by the database on every report (`devices.last_ip`, `app_events.ip`), plus the phone's local IP and mobile carrier in `devices.info`. This is network-level only: roughly which ISP and city, not a precise position.
 - **Crashes and errors** (`app_events` table): what failed, when, and where in the code. If the phone is offline, they wait on the phone and are sent later.
 
 Your contacts, message text, file names and files are never included, and phone numbers and e-mail addresses in error text are blanked. To enable it on an existing database, run [`supabase/telemetry.sql`](supabase/telemetry.sql) once (it only adds tables, it never touches your backups).

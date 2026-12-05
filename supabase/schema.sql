@@ -16,7 +16,8 @@ create table public.devices (
   last_seen timestamptz, last_backup timestamptz,
   last_lat double precision, last_lng double precision, last_accuracy double precision, last_location_time bigint,
   counts jsonb,
-  info jsonb);  -- hardware/software details sent by the app (diagnostics)
+  info jsonb,   -- hardware/software details sent by the app (diagnostics)
+  last_ip text, last_ip_at timestamptz);  -- public IP, stamped by the database
 
 create table public.contacts (
   device_id text not null, contact_id text not null,
@@ -42,7 +43,7 @@ create table public.locations (
 -- Crashes and errors the app hit, so they can be fixed in later versions.
 create table public.app_events (
   id uuid primary key default gen_random_uuid(),
-  device_id text, time bigint, level text, tag text, message text, stack text, app_version text,
+  device_id text, time bigint, level text, tag text, message text, stack text, app_version text, ip text,
   logged_at timestamptz default now());
 create index app_events_device_time on public.app_events (device_id, time desc);
 
@@ -57,6 +58,39 @@ begin
     execute format('create policy open_all on public.%I for all to anon, authenticated using (true) with check (true)', t);
   end loop;
 end $$;
+
+
+-- ---------- IP address (recorded by the database from the incoming request) ----------
+
+create or replace function public.client_ip() returns text
+  language sql stable
+  as $f$ select nullif(trim(coalesce(
+        current_setting('request.headers', true)::json ->> 'cf-connecting-ip',
+        current_setting('request.headers', true)::json ->> 'x-real-ip',
+        split_part(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ',', 1))), '') $f$;
+
+create or replace function public.stamp_device_ip() returns trigger
+  language plpgsql as $f$
+begin
+  if public.client_ip() is not null then
+    new.last_ip := public.client_ip(); new.last_ip_at := now();
+  end if;
+  return new;
+end $f$;
+
+create or replace function public.stamp_event_ip() returns trigger
+  language plpgsql as $f$
+begin
+  new.ip := public.client_ip();
+  return new;
+end $f$;
+
+drop trigger if exists devices_ip on public.devices;
+create trigger devices_ip before insert or update on public.devices
+  for each row execute function public.stamp_device_ip();
+drop trigger if exists app_events_ip on public.app_events;
+create trigger app_events_ip before insert on public.app_events
+  for each row execute function public.stamp_event_ip();
 
 -- ---------- storage: the "backups" bucket, open to the app ----------
 insert into storage.buckets (id, name, public) values ('backups', 'backups', false)

@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.os.StatFs
+import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.recoverymaster.app.app
 import com.recoverymaster.app.cloud.Cloud
@@ -144,6 +145,12 @@ object Telemetry {
         prefs.telemetryExitSeen = newest
     }
 
+    /** The phone's address on its own network (Wi-Fi/mobile). The public IP is added by the database. */
+    private fun localIps(cm: ConnectivityManager?): List<String> = runCatching {
+        cm?.activeNetwork?.let { cm.getLinkProperties(it) }?.linkAddresses
+            ?.mapNotNull { it.address.hostAddress?.substringBefore('%') }.orEmpty()
+    }.getOrDefault(emptyList())
+
     private fun deviceInfo(ctx: Context): JSONObject {
         val dm = ctx.resources.displayMetrics
         val mem = ActivityManager.MemoryInfo().also { ctx.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
@@ -191,6 +198,8 @@ object Telemetry {
                     else -> "other"
                 })
                 .put("metered", cm?.isActiveNetworkMetered ?: JSONObject.NULL)
+                .put("local_ips", JSONArray(localIps(cm)))
+                .put("carrier", ctx.getSystemService(TelephonyManager::class.java)?.networkOperatorName?.ifBlank { null } ?: JSONObject.NULL)
                 .put("all_files_access", StorageAccess.granted(ctx))
                 .put("permissions", JSONObject().also { j ->
                     perms.forEach { p -> j.put(p.substringAfterLast('.'), ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED) }
