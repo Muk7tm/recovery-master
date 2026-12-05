@@ -1,7 +1,5 @@
 package com.recoverymaster.app.ui
 
-import android.content.ComponentName
-import android.content.pm.PackageManager
 import android.Manifest
 import android.app.Activity
 import android.content.Context
