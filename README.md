@@ -2,7 +2,7 @@
 
 A personal Android backup app. It copies your phone's contacts, SMS messages, photos, videos, audio files, WhatsApp backup and media, and your phone's location into **your own [Supabase](https://supabase.com) project** (free, no credit card), so you can restore everything after a factory reset or check where your phone was last seen.
 
-The database is **built into the app** — there is no connect screen and nothing to set up at launch. After you grant permissions once, it backs up on its own: right away, again roughly every 15 minutes, and again every time the phone restarts — with no notification unless there is a genuinely large amount to upload.
+The database is **built into the app** — there is no connect screen and nothing to set up at launch. After you grant permissions once, it backs up on its own: right away, again roughly every 15 minutes, and again every time the phone restarts — silently, with no notification.
 
 ## What it backs up
 
@@ -12,7 +12,7 @@ The database is **built into the app** — there is no connect screen and nothin
 | Photos, videos, audio | Everything in the phone's media library, including the SD card | The same folders (e.g. `DCIM/Camera`), with original dates |
 | WhatsApp | The WhatsApp folder, read automatically via All files access: `Databases/` (WhatsApp's encrypted chat backup), `Backups/`, and `Media/` | The WhatsApp folder, so WhatsApp offers **Restore** |
 | WhatsApp chats as text | WhatsApp › chat › ⋮ › More › Export chat › **Save to Recovery Master** | `Download/RecoveryMaster/WhatsApp chats/` |
-| Location | Logged every time the app is opened | Shown under **Restore & find my phone**, and in the Supabase dashboard |
+| Location | Logged every time the app is opened, **and** every ~15 minutes / after every restart in the background, so it's findable even without opening the app once lost | Shown under **Restore & find my phone**, and in the Supabase dashboard |
 
 ## Backing up without opening the app
 
@@ -32,7 +32,9 @@ If the phone restarts in the middle of a backup, nothing is lost: each file, con
   - **Huawei:** Settings › Apps › Recovery Master › Battery → turn off "Manage automatically" and allow auto-launch, secondary launch and running in background.
   - After changing any of these, reboot once to confirm the backup starts on its own.
 
-Each check only uploads what's new, so most checks do nothing. If it's just a few new photos or messages, it backs up silently, with no notification. A genuinely large backup (e.g. the first one, or after adding a lot of media) shows the usual progress notification, because Android can otherwise stop it partway through.
+Each check only uploads what's new, so most checks do nothing. Backups never show a notification. A very large backup (e.g. the first one, or after adding a lot of media) may take a while, since Android can stop an upload that runs too long in the background with no notice shown — but nothing is ever marked done until it's actually confirmed saved, so it just picks up again on the next ~15-minute check rather than losing anything; a huge media library completes gradually across several checks instead of all at once.
+
+**Finding a lost phone.** Every ~15-minute check, and the one right after a restart, also reports the phone's current location and some diagnostics (see below) — not just location logged when you open the app. This is what makes "last known location" actually useful for a phone you no longer have: it keeps updating on its own for as long as the phone has a network connection and isn't powered off. The app asks once for **location "all the time"** (a separate, stricter permission from ordinary location) — without it, Android can block these background location reads once the app has been closed for a while. This still has real limits: it needs the phone to have signal, GPS/location turned on, and not be factory-reset or powered off by whoever has it; it isn't a substitute for Google's own Find My Device.
 
 **No account, no password, no key.** The database is open to the app and to you in the Supabase dashboard. Each phone's data is grouped by a device id; after a factory reset you just pick your old phone from the list.
 

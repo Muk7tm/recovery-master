@@ -87,7 +87,15 @@ object Telemetry {
         try {
             withContext(Dispatchers.IO) {
                 recordProcessExits(ctx)
-                runCatching { Cloud().sendDeviceInfo(ctx.app.prefs.deviceId, deviceInfo(ctx)) }
+                val deviceId = ctx.app.prefs.deviceId
+                val cloud = Cloud()
+                runCatching { cloud.sendDeviceInfo(deviceId, deviceInfo(ctx)) }
+                // Also updates the phone's location here, not just when the app is opened,
+                // so "last known location" keeps refreshing on its own — including after the
+                // phone is lost, for as long as it has a connection (see recordLocation below).
+                runCatching {
+                    com.recoverymaster.app.collect.LocationCollector.current(ctx)?.let { loc -> cloud.saveLocation(deviceId, loc) }
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

@@ -13,8 +13,8 @@ android {
         applicationId = "com.recoverymaster.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 15
-        versionName = "2.9"
+        versionCode = 16
+        versionName = "3.0"
     }
 
     buildTypes {

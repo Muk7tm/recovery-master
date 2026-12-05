@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import com.recoverymaster.app.MainViewModel
+import com.recoverymaster.app.collect.BackgroundLocationAccess
 import com.recoverymaster.app.collect.BatteryAccess
 import com.recoverymaster.app.config.Features
 import com.recoverymaster.app.collect.LocationCollector
@@ -87,6 +88,11 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
         vm.prefs.permissionsAsked = true
         resumeTick++
     }
+    // Android only allows asking for this once ordinary location is already granted, and
+    // only on its own — not bundled with the other permissions above.
+    val backgroundLocationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        resumeTick++
+    }
 
     // The whole flow, automatic: ask for the runtime permissions, then (once) open the
     // "all files access" screen so WhatsApp can be read with no folder to pick, then start.
@@ -106,6 +112,13 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
             runCatching { allFilesLauncher.launch(BatteryAccess.requestIntent(context)) }
             return
         }
+        if (BackgroundLocationAccess.foregroundGranted(context) && !BackgroundLocationAccess.granted(context) &&
+            !vm.prefs.backgroundLocationAsked
+        ) {
+            vm.prefs.backgroundLocationAsked = true
+            runCatching { backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+            return
+        }
         vm.onAppOpened() // records location and starts the backup (guards itself against running twice)
     }
     LaunchedEffect(resumeTick) { proceed() }
@@ -115,7 +128,8 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
     val perms = remember(resumeTick) { permissionSummary(context) }
     val allFiles = remember(resumeTick) { StorageAccess.granted(context) }
     val battery = remember(resumeTick) { BatteryAccess.granted(context) }
-    val everythingGranted = perms.all { it.second } && allFiles && battery
+    val bgLocation = remember(resumeTick) { BackgroundLocationAccess.granted(context) }
+    val everythingGranted = perms.all { it.second } && allFiles && battery && bgLocation
 
     Scaffold { pad ->
         Column(
@@ -137,6 +151,7 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                     perms.forEach { (label, ok) -> Text((if (ok) "✓  " else "✗  ") + label) }
                     Text((if (allFiles) "✓  " else "✗  ") + "All files access (for WhatsApp)")
                     Text((if (battery) "✓  " else "✗  ") + "Allowed to run unrestricted in the background")
+                    Text((if (bgLocation) "✓  " else "✗  ") + "Location allowed \"all the time\" (so it's findable while lost)")
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (perms.any { !it.second }) {
@@ -157,9 +172,15 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                                 runCatching { allFilesLauncher.launch(BatteryAccess.requestIntent(context)) }
                             }) { Text("Allow background") }
                         }
+                        if (!bgLocation && BackgroundLocationAccess.foregroundGranted(context)) {
+                            Button(onClick = {
+                                vm.prefs.backgroundLocationAsked = true
+                                runCatching { backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+                            }) { Text("Allow location always") }
+                        }
                         OutlinedButton(onClick = { openAppSettings(context) }) { Text("App settings") }
                     }
-                    if (perms.any { !it.second } || !allFiles || !battery) {
+                    if (perms.any { !it.second } || !allFiles || !battery || !bgLocation) {
                         Spacer(Modifier.height(6.dp))
                         Muted("If \"Allow\" does nothing, open App settings › ⋮ › Allow restricted settings, then try again. " +
                             "Android shows this for any app installed outside the Play Store.")
@@ -167,7 +188,7 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                 }
             } else {
                 Section("Backing up automatically") {
-                    Text("✓  Everything is on. Your phone backs up on its own, roughly every 15 minutes and after every restart — nothing to tap, and no notification unless a backup is actually large.")
+                    Text("✓  Everything is on. Your phone backs up on its own, roughly every 15 minutes and after every restart — nothing to tap, and no notification, ever.")
                     vm.location?.let {
                         Spacer(Modifier.height(6.dp))
                         Muted("Last location: %.5f, %.5f · ${formatTime(it.time)}".format(it.latitude, it.longitude))

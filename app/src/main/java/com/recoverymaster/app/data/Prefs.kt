@@ -31,6 +31,11 @@ class Prefs(private val context: Context) {
         get() = sp.getBoolean("battery_asked", false)
         set(v) = sp.edit().putBoolean("battery_asked", v).apply()
 
+    /** Whether the one-time "allow location all the time" request has been made already. */
+    var backgroundLocationAsked: Boolean
+        get() = sp.getBoolean("background_location_asked", false)
+        set(v) = sp.edit().putBoolean("background_location_asked", v).apply()
+
     /** Whether contacts.vcf / messages.csv are up to date in the cloud. */
     var contactsExported: Boolean
         get() = sp.getBoolean("contacts_exported", false)

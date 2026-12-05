@@ -41,9 +41,11 @@
     <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
     -->
 
-    <!-- Location of the phone each time the app is opened -->
+    <!-- Location of the phone each time the app is opened, and in the background every
+         ~15 minutes / after a restart, so it's findable even without opening the app -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <!-- Visible progress notification while uploading / restoring -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
