@@ -6,6 +6,7 @@ import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.cloud.SupabaseConfig
 import com.recoverymaster.app.data.AppDatabase
 import com.recoverymaster.app.data.Prefs
+import com.recoverymaster.app.telemetry.Telemetry
 import com.recoverymaster.app.work.Notifications
 
 class RecoveryApp : Application() {
@@ -14,6 +15,7 @@ class RecoveryApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Telemetry.install(this)
         Notifications.createChannel(this)
         Cloud.appContext = applicationContext // used to stream files from content URIs
     }

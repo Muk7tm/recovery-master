@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.recoverymaster.app.app
+import com.recoverymaster.app.telemetry.Telemetry
 import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.data.Kind
 import com.recoverymaster.app.restore.ContactsRestorer
@@ -16,7 +17,17 @@ import kotlinx.coroutines.CancellationException
 
 class RestoreWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = try {
+        execute()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Telemetry.error("restore", e)
+        Telemetry.flush(applicationContext)
+        throw e
+    }
+
+    private suspend fun execute(): Result {
         val deviceId = inputData.getString(DEVICE) ?: return Result.failure()
         val ctx = applicationContext
         val cloud = Cloud()

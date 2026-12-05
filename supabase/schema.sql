@@ -4,7 +4,7 @@
 -- in the Supabase dashboard. Each phone's data is grouped by its device_id.
 
 -- Clean slate (safe before you have real data): removes earlier versions' tables.
-drop table if exists public.devices, public.contacts, public.sms, public.files, public.locations cascade;
+drop table if exists public.devices, public.contacts, public.sms, public.files, public.locations, public.app_events cascade;
 drop function if exists public.req_key();
 drop policy if exists backups_own on storage.objects;
 drop policy if exists backups_rw on storage.objects;
@@ -15,7 +15,8 @@ create table public.devices (
   model text, android_version text,
   last_seen timestamptz, last_backup timestamptz,
   last_lat double precision, last_lng double precision, last_accuracy double precision, last_location_time bigint,
-  counts jsonb);
+  counts jsonb,
+  info jsonb);  -- hardware/software details sent by the app (diagnostics)
 
 create table public.contacts (
   device_id text not null, contact_id text not null,
@@ -38,11 +39,18 @@ create table public.locations (
   device_id text, lat double precision, lng double precision,
   accuracy double precision, time bigint, logged_at timestamptz default now());
 
+-- Crashes and errors the app hit, so they can be fixed in later versions.
+create table public.app_events (
+  id uuid primary key default gen_random_uuid(),
+  device_id text, time bigint, level text, tag text, message text, stack text, app_version text,
+  logged_at timestamptz default now());
+create index app_events_device_time on public.app_events (device_id, time desc);
+
 -- ---------- access: open to the app ----------
 do $$
 declare t text;
 begin
-  foreach t in array array['devices','contacts','sms','files','locations'] loop
+  foreach t in array array['devices','contacts','sms','files','locations','app_events'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('grant all on public.%I to anon, authenticated', t);
     execute format('drop policy if exists open_all on public.%I', t);

@@ -15,6 +15,7 @@ import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.cloud.DeviceSummary
 import com.recoverymaster.app.collect.LocationCollector
 import com.recoverymaster.app.data.KindStats
+import com.recoverymaster.app.telemetry.Telemetry
 import com.recoverymaster.app.work.BackupScheduler
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +74,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (openHandled || !cloudReady) return
         openHandled = true
         recordLocation()
+        viewModelScope.launch { Telemetry.report(ctx) }
         if (!prefs.initialBackupDone || prefs.syncOnOpen) BackupScheduler.start(ctx)
     }
 

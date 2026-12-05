@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.recoverymaster.app.app
+import com.recoverymaster.app.telemetry.Telemetry
 import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.data.Kind
 import com.recoverymaster.app.data.State
@@ -15,7 +16,17 @@ import java.io.FileNotFoundException
 /** Uploads every PENDING file, smallest first, and marks each one DONE so it is never sent again. */
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = try {
+        execute()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Telemetry.error("upload", e)
+        Telemetry.flush(applicationContext)
+        throw e
+    }
+
+    private suspend fun execute(): Result {
         val ctx = applicationContext
         val prefs = ctx.app.prefs
         val dao = ctx.app.db.items()
@@ -44,6 +55,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     dao.mark(item.key, State.SKIPPED, null, "No permission to read the file")
                 } catch (e: Exception) {
                     failed++
+                    if (failed <= 5) Telemetry.error("upload", e) // a few samples per run, not thousands
                     dao.mark(item.key, State.FAILED, null, e.message)
                 }
                 done++
@@ -61,6 +73,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
         prefs.lastBackupAt = System.currentTimeMillis()
         if (failed == 0) prefs.initialBackupDone = true
+        Telemetry.flush(ctx)
         // Failed uploads (usually network hiccups) are retried a few times with backoff.
         return if (failed > 0 && runAttemptCount < 5) Result.retry() else Result.success()
     }

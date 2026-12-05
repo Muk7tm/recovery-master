@@ -61,6 +61,12 @@ class Cloud {
 
     // ---- device + location ----
 
+    /** Telemetry: hardware/software details for this phone (kept apart from the backup calls, so a failure here never affects them). */
+    suspend fun sendDeviceInfo(deviceId: String, info: JSONObject) = postRows("devices", "device_id",
+        jsonArr(JSONObject().put("device_id", deviceId).put("info", info).put("last_seen", nowIso())))
+
+    suspend fun sendEvents(events: List<JSONObject>) = postRows("app_events", null, JSONArray(events))
+
     suspend fun registerDevice(deviceId: String) = postRows("devices", "device_id", jsonArr(deviceRow(deviceId)))
 
     private fun deviceRow(deviceId: String, extra: JSONObject.() -> Unit = {}) = JSONObject().apply {

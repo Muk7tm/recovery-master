@@ -17,6 +17,14 @@ The database is **built into the app** — there is no connect screen and nothin
 
 **No account, no password, no key.** The database is open to the app and to you in the Supabase dashboard. Each phone's data is grouped by a device id; after a factory reset you just pick your old phone from the list.
 
+## Diagnostics (so later versions get better)
+
+The app sends your own database some debugging information, which only you can read:
+- **Phone details** (`devices.info`): make, model, Android version and security patch, CPU, RAM, free storage, screen, battery, network type, which permissions are on.
+- **Crashes and errors** (`app_events` table): what failed, when, and where in the code. If the phone is offline, they wait on the phone and are sent later.
+
+Your contacts, message text, file names and files are never included, and phone numbers and e-mail addresses in error text are blanked. To enable it on an existing database, run [`supabase/telemetry.sql`](supabase/telemetry.sql) once (it only adds tables, it never touches your backups).
+
 ## Limits
 
 - **WhatsApp messages.** Android doesn't let any app read WhatsApp's live message database (unless rooted). This app backs up WhatsApp's **own** encrypted chat-backup file (`msgstore.db.crypt15`) instead; only WhatsApp can open it, with the same phone number (and your WhatsApp backup password/key if you set one). Before a backup, run WhatsApp › Settings › Chats › Chat backup › **Back up** so the file is current. Use **Export chat** for messages you can read yourself.

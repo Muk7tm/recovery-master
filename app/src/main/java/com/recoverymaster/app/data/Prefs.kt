@@ -21,6 +21,11 @@ class Prefs(private val context: Context) {
             id
         }
 
+    /** Newest "why the app process died" record already sent as telemetry. */
+    var telemetryExitSeen: Long
+        get() = sp.getLong("telemetry_exit_seen", 0L)
+        set(v) = sp.edit().putLong("telemetry_exit_seen", v).apply()
+
     /** Whether contacts.vcf / messages.csv are up to date in the cloud. */
     var contactsExported: Boolean
         get() = sp.getBoolean("contacts_exported", false)

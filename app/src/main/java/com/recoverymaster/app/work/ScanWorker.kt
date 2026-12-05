@@ -10,6 +10,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.recoverymaster.app.app
+import com.recoverymaster.app.telemetry.Telemetry
+import kotlinx.coroutines.CancellationException
 import com.recoverymaster.app.cloud.Cloud
 import com.recoverymaster.app.collect.ContactsCollector
 import com.recoverymaster.app.collect.FileCandidate
@@ -28,7 +30,17 @@ import com.recoverymaster.app.data.State
  */
 class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = try {
+        execute()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Telemetry.error("scan", e)
+        Telemetry.flush(applicationContext)
+        throw e
+    }
+
+    private suspend fun execute(): Result {
         val ctx = applicationContext
         val prefs = ctx.app.prefs
         val dao = ctx.app.db.items()
@@ -43,7 +55,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: Exception) {
             // Usually a dropped connection: try a few times, then stop and show why.
             return if (runAttemptCount < 3) Result.retry()
-            else Result.failure(workDataOf(ERROR to "Can't reach the database: ${e.message}"))
+            else Telemetry.error("scan", e).let { Result.failure(workDataOf(ERROR to "Can't reach the database: ${e.message}")) }
         }
 
         // 1. Contacts: upload only new or edited ones.
@@ -161,6 +173,8 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         // Finish even if contacts/SMS had a problem, so photos and files still upload;
         // the problem is shown in the app and retried on the next backup.
+        problems.forEach { Telemetry.error("scan", it) }
+        Telemetry.flush(ctx)
         return Result.success(workDataOf(
             "found" to found.size, "queued" to toSave.count { it.state == State.PENDING },
             ERROR to problems.joinToString("\n").ifEmpty { null },
