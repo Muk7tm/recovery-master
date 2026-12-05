@@ -136,14 +136,8 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
     LaunchedEffect(everythingGranted) {
         if (everythingGranted) {
             vm.onAppOpened()
-            val activity = context as? Activity ?: return@LaunchedEffect
-            val alias = ComponentName(activity, "com.recoverymaster.app.LauncherAlias")
-            activity.packageManager.setComponentEnabledSetting(
-                alias,
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP
-            )
-            activity.finishAffinity()
+            kotlinx.coroutines.delay(1500) // let WorkManager & foreground service start cleanly
+            (context as? Activity)?.moveTaskToBack(true)
         }
     }
 
