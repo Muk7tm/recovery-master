@@ -159,9 +159,10 @@ fun HomeScreen(vm: MainViewModel, onOpenRestore: () -> Unit) {
                         }
                         OutlinedButton(onClick = { openAppSettings(context) }) { Text("App settings") }
                     }
-                    if (Features.SMS_BACKUP && perms.any { !it.second }) {
+                    if (perms.any { !it.second } || !allFiles || !battery) {
                         Spacer(Modifier.height(6.dp))
-                        Muted("If \"Allow\" does nothing for SMS, open App settings › ⋮ › Allow restricted settings, then try again.")
+                        Muted("If \"Allow\" does nothing, open App settings › ⋮ › Allow restricted settings, then try again. " +
+                            "Android shows this for any app installed outside the Play Store.")
                     }
                 }
             } else {
