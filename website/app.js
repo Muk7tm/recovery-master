@@ -116,7 +116,7 @@
   var capParts = [["photos", 18], ["videos", 24], ["other", 2.6]];
   var capRead = $("[data-cap-read]");
   function paintStorage() {
-    if (!capacity) return;
+    if (!capacity || !capRead || !$('[data-cap="photos"]', capacity)) return; // older storage markup: leave it static
     var r = capacity.getBoundingClientRect();
     var vh = window.innerHeight;
     var p = clamp((vh * 0.9 - r.top) / (vh * 0.7), 0, 1);
