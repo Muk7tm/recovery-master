@@ -3,7 +3,9 @@
 
   var root = document.documentElement;
   root.classList.remove("no-js");
-  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // "Reduce motion" (Windows animation effects off, Android remove animations) only turns off
+  // sliding, tilting and parallax. Fades, counters and the demos still play.
+  var calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
@@ -11,7 +13,35 @@
   var clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
 
   /* ---------- load + reveal ---------- */
-  requestAnimationFrame(function () { document.body.classList.add("is-loaded"); });
+  var loaded = false;
+  function markLoaded() {
+    if (loaded) return;
+    loaded = true;
+    requestAnimationFrame(function () { document.body.classList.add("is-loaded"); });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(markLoaded);
+  setTimeout(markLoaded, 700);
+
+  $$(".table__row:not(.table__row--head), .limits__list li, .ticks-list").forEach(function (el) { el.classList.add("reveal--left"); });
+  $$(".map, .dl, .sorter, .capacity").forEach(function (el) { el.classList.add("reveal", "reveal--scale"); });
+  $$(".facts, .faq__list, .table").forEach(function (el) { el.classList.add("draw"); });
+
+  // Section headings rise word by word.
+  $$("h2.reveal").forEach(function (h) {
+    if (h.children.length) return;
+    var words = h.textContent.trim().split(/ +/);
+    h.textContent = "";
+    words.forEach(function (w, i) {
+      var outer = document.createElement("span"), inner = document.createElement("span");
+      outer.className = "w";
+      inner.textContent = w;
+      inner.style.setProperty("--i", i);
+      outer.appendChild(inner);
+      h.appendChild(outer);
+      if (i < words.length - 1) h.appendChild(document.createTextNode(" "));
+    });
+    h.classList.add("split");
+  });
 
   $$(".reveal").forEach(function (el) {
     var sibs = $$(":scope > .reveal", el.parentElement);
@@ -20,10 +50,47 @@
   });
   var revealIO = new IntersectionObserver(function (entries) {
     entries.forEach(function (e) {
-      if (e.isIntersecting) { e.target.classList.add("in"); revealIO.unobserve(e.target); }
+      if (!e.isIntersecting) return;
+      var el = e.target;
+      el.classList.add("in");
+      revealIO.unobserve(el);
+      // Once in place, hand the element back to its own hover transitions.
+      if (el.classList.contains("reveal") && !el.classList.contains("split")) {
+        var d = parseFloat(el.style.getPropertyValue("--d")) || 0;
+        setTimeout(function () { el.classList.remove("reveal", "reveal--left", "reveal--scale"); }, d * 1000 + 1400);
+      }
     });
-  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
-  $$(".reveal").forEach(function (el) { revealIO.observe(el); });
+  }, { rootMargin: "0px 0px -10% 0px", threshold: 0.12 });
+  $$(".reveal, .draw").forEach(function (el) { revealIO.observe(el); });
+
+  /* ---------- why: words ink in as you scroll ---------- */
+  var whyText = $(".why__text"), inkWords = [];
+  if (whyText) {
+    var wrapWords = function (text) {
+      var frag = document.createDocumentFragment();
+      text.split(/(\s+)/).forEach(function (part) {
+        if (!part) return;
+        if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); return; }
+        var s = document.createElement("span");
+        s.className = "ww";
+        s.textContent = part;
+        frag.appendChild(s);
+        inkWords.push(s);
+      });
+      return frag;
+    };
+    Array.prototype.slice.call(whyText.childNodes).forEach(function (n) {
+      if (n.nodeType === 3) whyText.replaceChild(wrapWords(n.textContent), n);
+      else if (n.nodeType === 1) { var f = wrapWords(n.textContent); n.textContent = ""; n.appendChild(f); }
+    });
+  }
+  function paintWhy() {
+    if (!inkWords.length) return;
+    var r = whyText.getBoundingClientRect(), vh = window.innerHeight;
+    var p = clamp((vh * 0.85 - r.top) / (r.height + vh * 0.3), 0, 1);
+    var n = Math.round(p * inkWords.length * 1.08);
+    for (var i = 0; i < inkWords.length; i++) inkWords[i].classList.toggle("on", i < n);
+  }
 
   /* ---------- scroll: progress, nav, parallax, storage ---------- */
   var bar = $(".progress span");
@@ -36,18 +103,22 @@
   var capReads = $$("[data-cap-read]");
   var capacity = $("#capacity");
 
+  var heroCopy = $(".hero__copy");
   function paintPhone() {
-    if (!phone || reduce || window.innerWidth <= 760) return;
-    var py = Math.min(scrollY, 800) * 0.06;
-    phone.style.transform = "translateY(" + py + "px) rotateX(" + tilt.y + "deg) rotateY(" + tilt.x + "deg)";
-    if (log) log.style.transform = "translateY(" + (-Math.min(scrollY, 800) * 0.12) + "px)";
+    if (!phone || calm) return;
+    var y = Math.min(scrollY, 900);
+    phone.style.setProperty("--py", (-y * 0.07).toFixed(1) + "px");
+    phone.style.setProperty("--rx", tilt.y.toFixed(2) + "deg");
+    phone.style.setProperty("--ry", tilt.x.toFixed(2) + "deg");
+    if (log) log.style.transform = "translateY(" + (-y * 0.16).toFixed(1) + "px)";
+    if (heroCopy) heroCopy.style.setProperty("--hs", clamp(scrollY / (window.innerHeight * 0.9), 0, 1).toFixed(3));
   }
 
   function paintStorage() {
     if (!capacity) return;
     var r = capacity.getBoundingClientRect();
     var vh = window.innerHeight;
-    var p = reduce ? 1 : clamp((vh * 0.9 - r.top) / (vh * 0.75), 0, 1);
+    var p = clamp((vh * 0.9 - r.top) / (vh * 0.75), 0, 1);
     var total = p * 1.62;
     var a = Math.min(total, 1), b = clamp(total - 1, 0, 1);
     capBars[0].style.width = a * 100 + "%";
@@ -57,7 +128,7 @@
     capReads[1].textContent = b.toFixed(2) + " GB";
   }
 
-  var ticking = false;
+  var ticking = false, lastY = 0;
   function onScroll() {
     scrollY = window.scrollY;
     if (ticking) return;
@@ -66,8 +137,14 @@
       var max = document.documentElement.scrollHeight - window.innerHeight;
       bar.style.transform = "scaleX(" + (max > 0 ? scrollY / max : 0) + ")";
       nav.classList.toggle("is-stuck", scrollY > 8);
+      var dy = scrollY - lastY;
+      if (Math.abs(dy) > 6) {
+        nav.classList.toggle("is-hidden", dy > 0 && scrollY > 560 && !nav.contains(document.activeElement));
+        lastY = scrollY;
+      }
       paintPhone();
       paintStorage();
+      paintWhy();
       ticking = false;
     });
   }
@@ -76,7 +153,7 @@
   onScroll();
 
   var stageEl = $(".hero__stage");
-  if (stageEl && !reduce) {
+  if (stageEl && !calm) {
     stageEl.addEventListener("pointermove", function (e) {
       if (e.pointerType !== "mouse") return;
       var r = stageEl.getBoundingClientRect();
@@ -141,7 +218,9 @@
   }
 
   async function phoneLoop() {
+    var pressBtn = $(".app__btn--tonal");
     for (;;) {
+      if (pressBtn) { pressBtn.classList.remove("is-press"); void pressBtn.offsetWidth; pressBtn.classList.add("is-press"); }
       phase.textContent = "Uploading";
       phase.classList.remove("is-done");
       groups.forEach(function (g) { g.cur = g.from; setRow(g, g.from); rowState(g, ""); });
@@ -173,16 +252,10 @@
     }
   }
   if (phase) {
-    if (reduce) {
-      groups.forEach(function (g) { g.cur = g.total; setRow(g, g.total); rowState(g, "done"); });
-      updateBar(); phase.textContent = "Up to date"; phase.classList.add("is-done");
-      for (var k = 0; k < 6; k++) logLine(groups[0]);
-    } else {
-      var heroIO = new IntersectionObserver(function (es) {
-        if (es[0].isIntersecting) { heroIO.disconnect(); phoneLoop(); }
-      });
-      heroIO.observe(phone);
-    }
+    var heroIO = new IntersectionObserver(function (es) {
+      if (es[0].isIntersecting) { heroIO.disconnect(); phoneLoop(); }
+    });
+    heroIO.observe(phone);
   }
 
   /* ---------- how it works: scenes ---------- */
@@ -201,7 +274,7 @@
     var items = $$(".perms li", stage);
     items.forEach(function (li) { li.classList.remove("is-on"); });
     for (var i = 0; i < items.length; i++) {
-      await sleep(reduce ? 0 : (i ? 420 : 350));
+      await sleep(i ? 420 : 350);
       if (!alive()) return;
       items[i].classList.add("is-on");
     }
@@ -227,7 +300,7 @@
     ticks.forEach(function (t) { t.className = "tick"; });
     countEl.textContent = "0";
     for (var j = 0; j < ticks.length; j++) {
-      await sleep(reduce ? 0 : 85);
+      await sleep(85);
       if (!alive()) return;
       var cls = j === 9 ? "is-boot" : j === 17 ? "is-open" : j === 3 ? "is-up" : "is-on";
       ticks[j].classList.add(cls);
@@ -267,7 +340,6 @@
         await sleep(16);
       }
     };
-    if (reduce) { rows.forEach(function (r) { state(r, "done"); }); foot.textContent = "All 6 saved. Nothing uploaded twice."; return; }
     await sleep(400);
     for (var i = 0; i < 3; i++) { if (!alive()) return; await upload(rows[i], 100, 520); state(rows[i], "done"); }
     if (!alive()) return;
@@ -340,7 +412,7 @@
       var dx = first[i].left - l.left, dy = first[i].top - l.top;
       if (!dx && !dy) return;
       t.animate([{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }], {
-        duration: reduce ? 1 : 750, delay: reduce ? 0 : (newOrder.indexOf(t) % 6) * 22, easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards"
+        duration: 750, delay: (newOrder.indexOf(t) % 6) * 22, easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards"
       });
     });
   }
@@ -353,12 +425,12 @@
     if (sorterBusy) return;
     sorterBusy = true;
     tiles.forEach(function (t) { t.classList.remove("is-done"); });
-    if (withShuffle) { flip(shuffleArr(tiles.slice())); await sleep(reduce ? 0 : 850); }
-    await sleep(reduce ? 0 : 350);
+    if (withShuffle) { flip(shuffleArr(tiles.slice())); await sleep(850); }
+    await sleep(350);
     var s = sorted();
     flip(s);
-    await sleep(reduce ? 0 : 900);
-    for (var i = 0; i < s.length; i++) { s[i].classList.add("is-done"); await sleep(reduce ? 0 : 70); }
+    await sleep(900);
+    for (var i = 0; i < s.length; i++) { s[i].classList.add("is-done"); await sleep(70); }
     sorterBusy = false;
   }
 
@@ -390,7 +462,6 @@
   $$(".faq details").forEach(function (d) {
     var s = $("summary", d), body = $(".faq__a", d), anim = null;
     s.addEventListener("click", function (e) {
-      if (reduce) return;
       e.preventDefault();
       if (anim) anim.cancel();
       if (!d.open) {

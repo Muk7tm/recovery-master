@@ -1,16 +1,19 @@
 # Recovery Master website
 
-Static site (`index.html`, `styles.css`, `app.js`, `favicon.svg`) served by a Cloudflare Worker (`worker.js`) from a KV namespace bound as `SITE`.
+Static site (`index.html`, `styles.css`, `app.js`, `favicon.svg`) stored in a Workers KV namespace and served by `worker.js`.
 
-- Live: https://recovery-master.muk7tm-github.workers.dev
+- Live: https://recoverymaster.pages.dev (Cloudflare Pages project `recoverymaster`, with `worker.js` deployed as its `_worker.js` and the KV namespace bound as `SITE`).
 - The APK is stored in KV under `/download/RecoveryMaster.apk`.
+- The Worker `recovery-master` runs the same code on the same KV namespace. It is only used for uploads, and its workers.dev address is switched off between updates.
 - Design file: https://www.figma.com/design/q6IlJJJmcTbkrLSwViT9Pe
 
 ## Updating the site or the APK
 
-1. Bind a temporary `UPLOAD_TOKEN` secret to the Worker.
+1. Turn on the `recovery-master` Worker's workers.dev address and bind a temporary `UPLOAD_TOKEN` secret to it.
 2. Upload each changed file:
-   `curl -X PUT -H "x-upload-token: $TOKEN" --data-binary @index.html https://recovery-master.muk7tm-github.workers.dev/__upload/index.html`
-3. Delete the `UPLOAD_TOKEN` secret. While it is unbound, `/__upload/` returns 404.
+   `curl -X PUT -H "x-upload-token: $TOKEN" --data-binary @index.html https://<worker's workers.dev address>/__upload/index.html`
+3. Delete the `UPLOAD_TOKEN` secret and turn the workers.dev address off again. While no token is bound, `/__upload/` returns 404.
+
+The Pages site reads the same KV namespace, so changes show up at recoverymaster.pages.dev straight away.
 
 No build step: plain HTML, CSS and JavaScript, light theme only, IBM Plex Sans and Mono.
