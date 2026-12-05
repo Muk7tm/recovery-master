@@ -99,8 +99,6 @@
   var log = $(".log");
   var tilt = { x: 0, y: 0 };
   var scrollY = 0;
-  var capBars = $$("[data-cap]");
-  var capReads = $$("[data-cap-read]");
   var capacity = $("#capacity");
 
   var heroCopy = $(".hero__copy");
@@ -114,18 +112,22 @@
     if (heroCopy) heroCopy.style.setProperty("--hs", clamp(scrollY / (window.innerHeight * 0.9), 0, 1).toFixed(3));
   }
 
+  // Example phone on a 100 GB Pro project: GB per kind, so GB == percent of the bar.
+  var capParts = [["photos", 18], ["videos", 24], ["other", 2.6]];
+  var capRead = $("[data-cap-read]");
   function paintStorage() {
     if (!capacity) return;
     var r = capacity.getBoundingClientRect();
     var vh = window.innerHeight;
-    var p = clamp((vh * 0.9 - r.top) / (vh * 0.75), 0, 1);
-    var total = p * 1.62;
-    var a = Math.min(total, 1), b = clamp(total - 1, 0, 1);
-    capBars[0].style.width = a * 100 + "%";
-    capBars[1].style.width = b * 100 + "%";
-    capBars[0].classList.toggle("is-full", a >= 0.999);
-    capReads[0].textContent = a.toFixed(2) + " GB";
-    capReads[1].textContent = b.toFixed(2) + " GB";
+    var p = clamp((vh * 0.9 - r.top) / (vh * 0.7), 0, 1);
+    var total = 0;
+    capParts.forEach(function (part, i) {
+      var gb = part[1] * clamp(p * 3 - i, 0, 1); // segments fill one after another
+      total += gb;
+      $('[data-cap="' + part[0] + '"]', capacity).style.width = gb + "%";
+      $('[data-cap-n="' + part[0] + '"]', capacity).textContent = gb.toFixed(1) + " GB";
+    });
+    capRead.textContent = total.toFixed(1) + " GB of 100 GB";
   }
 
   var ticking = false, lastY = 0;

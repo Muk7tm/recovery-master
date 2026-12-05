@@ -38,20 +38,13 @@ Each check only uploads what's new, so most checks do nothing. Backups never sho
 
 **No account, no password, no key.** The database is open to the app and to you in the Supabase dashboard. Each phone's data is grouped by a device id; after a factory reset you just pick your old phone from the list.
 
-## More than one Supabase project (beating the 1 GB free storage limit)
+## Storage
 
-The app can spread **files** (photos, videos, audio, WhatsApp) across more than one Supabase project, so you're not stuck at one project's free 1 GB once it fills up. Contacts, SMS, locations and diagnostics always stay in a single **primary** project — only file *storage* is split.
+The app uses a single Supabase project on the **Pro plan**, which includes **100 GB** of file storage, so one project holds everything: contacts, SMS, locations, diagnostics and files.
 
-How it decides where a file goes: it keeps uploading to whichever project it last used, and only tries the next configured project if that one's Storage is actually full. Each file remembers which project it landed in, so restoring downloads it from the right place automatically — you don't have to track this yourself.
+**Large videos.** Supabase rejects any single file bigger than the project's upload limit, which starts at **50 MB** even on Pro. Raise it once in the dashboard: **Storage › Settings › Upload file size limit** (for example to 5 GB). Until then, videos over 50 MB are skipped on each run and retried on the next, while everything else keeps backing up.
 
-**To add another project** once your primary's Storage is getting full:
-1. Create a new, separate Supabase project (free, no credit card, same as the first).
-2. In it, run [`supabase/storage-overflow.sql`](supabase/storage-overflow.sql) once — just the storage bucket, since this project only ever holds file bytes.
-3. Add its Project URL and anon key as a new entry at the end of `SupabaseConfig.PROJECTS` in `app/src/main/java/com/recoverymaster/app/cloud/SupabaseConfig.kt`, rebuild, and install.
-
-⚠️ **Never remove or reorder an entry in `PROJECTS`** once it's been used — a file remembers its project by *position* in that list (first entry, second entry, …), not by name. Only ever add new ones at the end.
-
-One-time setup for this feature itself, even if you never add a second project: run [`supabase/multi-storage.sql`](supabase/multi-storage.sql) once in your **primary** project (it just adds one column, and is safe on a database that already has real data in it) — **required**, not optional: without it, file backups stop working entirely, not just overflow to a second project.
+**More than one project (optional).** If one project ever runs out of room, the app can send new files to extra projects. Create one, run [`supabase/storage-overflow.sql`](supabase/storage-overflow.sql) in it, and add its URL and anon key at the end of `SupabaseConfig.PROJECTS`. Each file remembers which project it's in, by position in that list, so never remove or reorder a project once it holds files.
 
 ## SMS messages (currently off)
 
@@ -75,7 +68,7 @@ Your contacts, message text, file names and files are never included, and phone 
 - **WhatsApp messages.** Android doesn't let any app read WhatsApp's live message database (unless rooted). This app backs up WhatsApp's **own** encrypted chat-backup file (`msgstore.db.crypt15`) instead; only WhatsApp can open it, with the same phone number (and your WhatsApp backup password/key if you set one). Before a backup, run WhatsApp › Settings › Chats › Chat backup › **Back up** so the file is current. Use **Export chat** for messages you can read yourself.
 - **All files access.** This is what lets the app read the WhatsApp folder automatically. You turn it on once (the app opens the right settings screen). If you skip it, everything else still backs up; only the WhatsApp chat-backup file is left out.
 - **Timing.** Android batches background work to save battery, so the ~15-minute check can run a little late, and stops altogether in power-saving/"battery optimization" modes unless you exempt the app (Settings › Apps › Recovery Master › Battery).
-- **Storage size.** Supabase's free tier includes about **1 GB** of file storage. Contacts, SMS and locations are tiny, but photos and videos are not — a phone full of media can exceed 1 GB, and uploads stop when the free limit is hit. Supabase has paid tiers if you need more; or keep All files access off and rely on your gallery for media.
+- **Storage size.** The Pro plan includes 100 GB of file storage. Contacts, SMS and locations are tiny; photos and videos take the space. With Supabase's spend cap on (the default), uploads stop at 100 GB instead of adding charges. Single files over the project's upload limit (50 MB until you raise it, see Storage above) are skipped.
 - **Privacy.** The database is deliberately left open, because you are its only user. Anyone who gets the APK, or the anon key inside it, can read and change the backups, so **don't share the APK** or post `SupabaseConfig.kt` publicly. Nothing is end-to-end encrypted.
 
 ## Setup (once, about 10 minutes)
