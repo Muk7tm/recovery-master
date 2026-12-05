@@ -1,0 +1,68 @@
+name: Publish website
+
+# Uploads the files in website/ to the Workers KV namespace that
+# https://recoverymaster.pages.dev serves from, whenever they change on the default branch.
+#
+# Needs one repository secret, CLOUDFLARE_API_TOKEN: a Cloudflare API token with only
+# "Account › Workers KV Storage › Edit" permission.
+#
+# Not published here: worker.js (the server code, deployed separately) and the APK
+# (it isn't stored in the repo).
+
+on:
+  push:
+    branches: [ccr-a8dbee96-0p74w4]
+    paths: ["website/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: publish-website
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CF_ACCOUNT_ID: d379082709a482e7758759e87d0ebdf5
+  KV_NAMESPACE_ID: 7be6cd2978a348ec9f47dcb6e57359ea
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload site files
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add a CLOUDFLARE_API_TOKEN repository secret (Workers KV Storage: Edit) to publish the website."
+            exit 1
+          fi
+          cd website
+          API="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$KV_NAMESPACE_ID/values"
+          for f in $(find . -type f ! -name 'worker.js' ! -name 'README.md' | sed 's|^\./||' | sort); do
+            key=$(printf '/%s' "$f" | jq -sRr @uri)
+            status=$(curl -sS -o /tmp/resp.json -w '%{http_code}' -X PUT "$API/$key" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@$f")
+            if [ "$status" != "200" ]; then
+              echo "::error::Upload of $f failed (HTTP $status): $(cat /tmp/resp.json)"
+              exit 1
+            fi
+            echo "Published /$f ($(wc -c < "$f") bytes)"
+          done
+
+      - name: Check the live site
+        run: |
+          # Cloudflare's edge can keep the previous copy for up to a minute.
+          for i in $(seq 1 12); do
+            if curl -sf https://recoverymaster.pages.dev/index.html | cmp -s - website/index.html; then
+              echo "Live site is up to date: https://recoverymaster.pages.dev"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::Uploaded, but the live page didn't match yet. It should catch up within a few minutes."
