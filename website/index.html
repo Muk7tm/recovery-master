@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recovery Master: Android backup that runs on its own</title>
+<meta name="description" content="Recovery Master backs up your Android phone's contacts, photos, videos, WhatsApp backup and location every 15 minutes and after every restart, with no notifications. Free and open source.">
+<meta name="theme-color" content="#F8F7F4">
+<meta property="og:title" content="Recovery Master: Android backup that runs on its own">
+<meta property="og:description" content="Contacts, photos, videos, WhatsApp and location, backed up every 15 minutes and after every restart. Free and open source.">
+<meta property="og:type" content="website">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="progress" aria-hidden="true"><span></span></div>
+
+<header class="nav" id="top">
+  <div class="wrap nav__inner">
+    <a class="brand" href="#top" aria-label="Recovery Master home">
+      <svg class="brand__mark" viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#1E5AA8"/><path fill="#fff" d="M74 50.5C72.6 43.4 66.4 38 59 38c-5.9 0-11 3.4-13.6 8.3C39.3 47 34.5 52.2 34.5 58.5 34.5 65.4 40.1 71 47 71h26.5c5.8 0 10.5-4.7 10.5-10.5 0-5.5-4.3-9.9-9.7-10.3z"/><path fill="#1E5AA8" d="M59 51l-8 8h5.5v7h5v-7H67z"/></svg>
+      <span>Recovery Master</span>
+    </a>
+    <nav class="nav__links" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#what">What it backs up</a>
+      <a href="#find">Find my phone</a>
+      <a href="#limits">Limits</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav__cta">
+      <a class="link-quiet" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">GitHub<span class="ext" aria-hidden="true">↗</span></a>
+      <a class="btn btn--primary btn--sm" href="#download">Download</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap hero__grid">
+      <div class="hero__copy">
+        <p class="eyebrow"><span class="dot dot--live" aria-hidden="true"></span>Android backup · Open source · <span data-version>v3.2</span></p>
+        <h1 class="hero__title">
+          <span class="line"><span>Backups that</span></span>
+          <span class="line"><span>happen whether</span></span>
+          <span class="line"><span>you remember</span></span>
+          <span class="line"><span>or not.</span></span>
+        </h1>
+        <p class="lede reveal">Recovery Master copies your contacts, photos, videos, WhatsApp backup and location to a database every 15&nbsp;minutes and after every restart, without a notification. If the phone is lost or reset, you get it all back.</p>
+        <div class="hero__actions reveal">
+          <a class="btn btn--primary btn--lg" href="#download">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Download for Android
+          </a>
+          <a class="btn btn--ghost btn--lg" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">Read the source<span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+        <ul class="hero__meta reveal" aria-label="Requirements">
+          <li>Android 10 or newer</li>
+          <li><span data-size>21 MB</span> APK</li>
+          <li>Free, no account</li>
+        </ul>
+      </div>
+
+      <div class="hero__stage" aria-hidden="true">
+        <div class="log">
+          <div class="log__head"><span>upload log</span><span class="log__live">live</span></div>
+          <ol class="log__lines" id="log"></ol>
+        </div>
+
+        <div class="phone" id="phone">
+          <div class="phone__screen">
+            <div class="phone__status"><span>14:02</span><span class="phone__icons"><i></i><i></i><i></i></span></div>
+            <div class="app">
+              <p class="app__title">Recovery Master</p>
+              <p class="app__sub">Cloud: your-project.supabase.co</p>
+
+              <div class="app__card app__card--ok">
+                <p class="app__card-title">Backing up automatically</p>
+                <p class="app__card-body">✓ Everything is on. Your phone backs up on its own, roughly every 15&nbsp;minutes and after every restart.</p>
+              </div>
+
+              <div class="app__status">
+                <p class="app__phase" id="ph-phase">Uploading</p>
+                <div class="app__bar"><span id="ph-bar"></span></div>
+              </div>
+
+              <ul class="app__rows">
+                <li><span>Contacts</span><b id="ph-contacts">1,204 of 1,204</b></li>
+                <li><span>Photos</span><b id="ph-photos">3,412 of 5,980</b></li>
+                <li><span>Videos</span><b id="ph-videos">0 of 214</b></li>
+                <li><span>Audio</span><b id="ph-audio">0 of 88</b></li>
+                <li><span>WhatsApp files</span><b id="ph-wa">0 of 36</b></li>
+              </ul>
+              <p class="app__muted" id="ph-last">Last finished: Today 13:47</p>
+
+              <div class="app__btns">
+                <span class="app__btn app__btn--tonal">Back up now</span>
+                <span class="app__btn">Restore &amp; find my phone</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <dl class="facts">
+        <div class="fact reveal"><dt>Runs</dt><dd>Every ~15 min</dd></div>
+        <div class="fact reveal"><dt>Also runs</dt><dd>After every restart</dd></div>
+        <div class="fact reveal"><dt>Notifications</dt><dd>None, ever</dd></div>
+        <div class="fact reveal"><dt>Upload order</dt><dd>Photos first</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- WHY -->
+  <section class="why">
+    <div class="wrap why__grid">
+      <p class="label">Why it exists</p>
+      <p class="why__text reveal">Most backup apps work fine on the days you remember to open them. Recovery Master was built after a phone was lost, and everything on it with it, because the backup app had been forgotten. <span class="why__em">So this one doesn't wait to be opened.</span></p>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section class="how" id="how">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="label"><span class="num">01</span>How it works</p>
+        <h2 class="reveal">Set it up once. Then forget it&nbsp;exists.</h2>
+      </div>
+
+      <div class="how__grid">
+        <div class="how__steps">
+          <article class="step" data-step="1">
+            <p class="step__n">Step 1</p>
+            <h3>Allow access once.</h3>
+            <p>Open the app and tap <em>Allow</em> on each permission. It asks for what it backs up and nothing else: contacts, photos and videos, files for WhatsApp, location, and permission to run in the background.</p>
+            <div class="scene-inline" data-scene-inline="1"></div>
+          </article>
+          <article class="step" data-step="2">
+            <p class="step__n">Step 2</p>
+            <h3>It runs on its own.</h3>
+            <p>Roughly every 15&nbsp;minutes, after every restart, and whenever you open it. Each check uploads only what's new, so most checks finish in seconds and you never see them.</p>
+            <div class="scene-inline" data-scene-inline="2"></div>
+          </article>
+          <article class="step" data-step="3">
+            <p class="step__n">Step 3</p>
+            <h3>A restart mid-upload loses nothing.</h3>
+            <p>A file is only marked done after the database confirms it's saved. If the phone dies halfway through, the backup picks up from the same file the next time the phone turns on.</p>
+            <div class="scene-inline" data-scene-inline="3"></div>
+          </article>
+          <article class="step" data-step="4">
+            <p class="step__n">Step 4</p>
+            <h3>Reset or new phone? Pick your old one.</h3>
+            <p>Install the app, open <em>Restore &amp; find my phone</em>, and every phone that has backed up is listed. Choose yours and what to bring back.</p>
+            <div class="scene-inline" data-scene-inline="4"></div>
+          </article>
+        </div>
+
+        <div class="how__stage" aria-hidden="true">
+          <div class="stage" id="stage" data-active="1">
+            <!-- Scene 1: permissions -->
+            <div class="scene" data-scene="1">
+              <p class="scene__cap">Turned on once</p>
+              <ul class="perms">
+                <li><span class="check"></span>Contacts, photos &amp; videos</li>
+                <li><span class="check"></span>All files access (for WhatsApp)</li>
+                <li><span class="check"></span>Allowed to run unrestricted in the background</li>
+                <li><span class="check"></span>Location allowed all the time</li>
+              </ul>
+              <p class="scene__foot">That's the last tap.</p>
+            </div>
+            <!-- Scene 2: schedule -->
+            <div class="scene" data-scene="2">
+              <p class="scene__cap">Today, 08:00 to 14:00</p>
+              <div class="ticks"></div>
+              <div class="ticks__legend">
+                <span><i class="k k--tick"></i>Scheduled check</span>
+                <span><i class="k k--boot"></i>Restart</span>
+                <span><i class="k k--open"></i>App opened</span>
+              </div>
+              <p class="scene__foot"><b data-tick-count>0</b> checks · <b>3</b> uploaded something</p>
+            </div>
+            <!-- Scene 3: resume -->
+            <div class="scene" data-scene="3">
+              <p class="scene__cap">Upload queue</p>
+              <ul class="queue-list"></ul>
+              <div class="power"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M7.1 6.6a7 7 0 1 0 9.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Phone restarted</span></div>
+              <p class="scene__foot" data-resume-foot>Saved files stay saved.</p>
+            </div>
+            <!-- Scene 4: restore -->
+            <div class="scene" data-scene="4">
+              <p class="scene__cap">Restore &amp; find my phone</p>
+              <ul class="devices">
+                <li class="device"><div><b>Pixel 8</b><span>This phone · nothing backed up yet</span></div></li>
+                <li class="device device--pick"><div><b>Galaxy A52</b><span>Last backup: 2 Dec, 21:40</span><span>5,980 photos · 214 videos · 1,204 contacts</span></div><span class="device__btn">Restore from this phone</span></li>
+                <li class="device"><div><b>Redmi Note 9</b><span>Last backup: 14 Mar 2025</span></div></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRIORITY -->
+  <section class="priority" id="priority">
+    <div class="wrap priority__grid">
+      <div class="priority__copy">
+        <p class="label"><span class="num">02</span>Upload order</p>
+        <h2 class="reveal">Photos first. Then videos. Then the rest.</h2>
+        <p class="reveal">If a backup gets cut short, the things you'd miss most are already safe. Within each group, smaller files go first so more of them finish sooner.</p>
+        <button class="btn btn--ghost btn--sm" id="shuffle" type="button">Shuffle and sort again<span class="arrow" aria-hidden="true">↻</span></button>
+      </div>
+      <div class="sorter" id="sorter" aria-label="Animated example of the upload order"></div>
+    </div>
+  </section>
+
+  <!-- WHAT IT BACKS UP -->
+  <section class="what" id="what">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="label"><span class="num">03</span>What it backs up</p>
+        <h2 class="reveal">Everything you'd be upset to lose.</h2>
+      </div>
+      <div class="table" role="table" aria-label="What is backed up and where it is restored">
+        <div class="table__row table__row--head" role="row">
+          <span role="columnheader">Item</span><span role="columnheader">What's copied</span><span role="columnheader">Restored to</span>
+        </div>
+        <div class="table__row reveal" role="row">
+          <span role="cell" class="table__item">Contacts</span>
+          <span role="cell">Every name with all of its phone numbers and emails.</span>
+          <span role="cell" class="table__to">Your contacts. Ones you already have are skipped.</span>
+        </div>
+        <div class="table__row reveal" role="row">
+          <span role="cell" class="table__item">Photos &amp; videos</span>
+          <span role="cell">Everything in the phone's media library, SD card included.</span>
+          <span role="cell" class="table__to">The same folders, with original dates.</span>
+        </div>
+        <div class="table__row reveal" role="row">
+          <span role="cell" class="table__item">Audio</span>
+          <span role="cell">Recordings and audio files in the media library.</span>
+          <span role="cell" class="table__to">The same folders.</span>
+        </div>
+        <div class="table__row reveal" role="row">
+          <span role="cell" class="table__item">WhatsApp</span>
+          <span role="cell">WhatsApp's own encrypted chat backup, plus its media folder.</span>
+          <span role="cell" class="table__to">The WhatsApp folder, so WhatsApp offers <em>Restore</em>.</span>
+        </div>
+        <div class="table__row reveal" role="row">
+          <span role="cell" class="table__item">Exported chats</span>
+          <span role="cell">Chats you send to it from WhatsApp's <em>Export chat</em>, as readable text.</span>
+          <span role="cell" class="table__to">Download › RecoveryMaster.</span>
+        </div>
+        <div class="table__row reveal" role="row">
+          <span role="cell" class="table__item">Location</span>
+          <span role="cell">Where the phone is, at every check.</span>
+          <span role="cell" class="table__to">Shown under <em>Restore &amp; find my phone</em>.</span>
+        </div>
+        <div class="table__row table__row--off reveal" role="row">
+          <span role="cell" class="table__item">SMS <span class="tag">Off</span></span>
+          <span role="cell">Built, but switched off. Play Protect blocks sideloaded apps that ask to read SMS.</span>
+          <span role="cell" class="table__to">Not in this version.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FIND MY PHONE -->
+  <section class="find" id="find">
+    <div class="wrap find__grid">
+      <div class="find__copy">
+        <p class="label"><span class="num">04</span>Find my phone</p>
+        <h2 class="reveal">Last seen, even after it's gone.</h2>
+        <p class="reveal">Every background check also records where the phone is, so its last known location keeps updating for as long as the lost phone has power and signal. Check it from the app on another phone, or from the database dashboard on a computer.</p>
+        <ul class="ticks-list reveal">
+          <li>Needs location on and a connection</li>
+          <li>Stops if the phone is switched off or reset</li>
+          <li>Works alongside Google's Find My Device, not instead of it</li>
+        </ul>
+      </div>
+      <div class="map reveal" aria-hidden="true">
+        <svg class="map__streets" viewBox="0 0 520 400" preserveAspectRatio="xMidYMid slice">
+          <g fill="none" stroke="currentColor">
+            <path d="M-10 92 C120 80 210 130 330 110 S470 70 540 88" stroke-width="10"/>
+            <path d="M-10 250 C90 240 180 280 290 262 S450 220 540 236" stroke-width="7"/>
+            <path d="M150 -10 C160 90 130 190 170 290 S180 380 172 420" stroke-width="8"/>
+            <path d="M360 -10 C350 80 380 170 352 250 S340 360 368 420" stroke-width="6"/>
+            <path d="M-10 172 L540 186" stroke-width="3"/>
+            <path d="M-10 330 L540 316" stroke-width="3"/>
+            <path d="M70 -10 L84 420" stroke-width="3"/>
+            <path d="M250 -10 L262 420" stroke-width="3"/>
+            <path d="M450 -10 L440 420" stroke-width="3"/>
+          </g>
+        </svg>
+        <svg class="map__trail" viewBox="0 0 520 400" preserveAspectRatio="xMidYMid slice">
+          <path id="trail" d="M70 330 C120 300 150 270 172 250 S240 200 262 186 S320 150 352 132" fill="none" stroke="#1E5AA8" stroke-width="2.5" stroke-dasharray="5 7" stroke-linecap="round"/>
+          <g fill="#fff" stroke="#1E5AA8" stroke-width="2">
+            <circle cx="70" cy="330" r="5"/><circle cx="172" cy="250" r="5"/><circle cx="262" cy="186" r="5"/>
+          </g>
+        </svg>
+        <span class="map__t" style="left:13%;top:85%">11:30</span>
+        <span class="map__t" style="left:33%;top:64%">11:45</span>
+        <span class="map__t" style="left:50%;top:48%">12:00</span>
+        <div class="pin" style="left:67.7%;top:33%"><span class="pin__ring"></span><span class="pin__ring pin__ring--2"></span><span class="pin__dot"></span></div>
+        <div class="map__card">
+          <p class="map__card-title">Last known location</p>
+          <p class="map__coords">51.50721, -0.12758 <span>(±12 m)</span></p>
+          <p class="map__when">12:15 · 14 min ago</p>
+          <span class="map__btn">Show on map</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STORAGE -->
+  <section class="storage" id="storage">
+    <div class="wrap storage__grid">
+      <div>
+        <p class="label"><span class="num">05</span>Storage</p>
+        <h2 class="reveal">Past the 1&nbsp;GB free limit.</h2>
+        <p class="reveal">Supabase's free plan stores about 1&nbsp;GB of files. Add a second free project and new files go there once the first is full. Every file remembers which project it's in, so a restore finds it without you keeping track.</p>
+      </div>
+      <div class="capacity" id="capacity" aria-hidden="true">
+        <div class="cap">
+          <div class="cap__head"><span>Project 1 <em>primary</em></span><b data-cap-read="0">0.00 GB</b></div>
+          <div class="cap__bar"><span data-cap="0"></span></div>
+          <p class="cap__note">Contacts, locations, diagnostics, and files until it's full</p>
+        </div>
+        <div class="cap">
+          <div class="cap__head"><span>Project 2 <em>overflow</em></span><b data-cap-read="1">0.00 GB</b></div>
+          <div class="cap__bar"><span data-cap="1"></span></div>
+          <p class="cap__note">Files only, once project 1 is full</p>
+        </div>
+        <div class="cap cap--ghost">
+          <div class="cap__head"><span>Project 3 <em>add any time</em></span><b>—</b></div>
+          <div class="cap__bar"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIMITS -->
+  <section class="limits" id="limits">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="label"><span class="num">06</span>Limits</p>
+        <h2 class="reveal">What it can't do.</h2>
+      </div>
+      <ol class="limits__list">
+        <li class="reveal"><h3>Read WhatsApp messages directly.</h3><p>Android doesn't allow it. The app backs up WhatsApp's own encrypted backup instead, which only WhatsApp can restore, on the same number.</p></li>
+        <li class="reveal"><h3>Find a phone that's off or reset.</h3><p>Location updates need power, signal and location turned on. The last position before that stays saved.</p></li>
+        <li class="reveal"><h3>Back up SMS, for now.</h3><p>It's built but off, so you never have to switch off Play Protect to install the app.</p></li>
+        <li class="reveal"><h3>Finish a huge first backup in one go.</h3><p>Android limits how long apps run in the background, so a big photo library finishes over several checks. Nothing is lost in between.</p></li>
+        <li class="reveal"><h3>Encrypt your files end to end.</h3><p>Files are stored as they are, in the Supabase project the app is built with.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- DOWNLOAD -->
+  <section class="download" id="download">
+    <div class="wrap">
+      <div class="dl">
+        <div class="dl__main">
+          <p class="label"><span class="num">07</span>Download</p>
+          <h2>Get Recovery Master.</h2>
+          <a class="btn btn--primary btn--xl" id="dl-btn" href="/download/RecoveryMaster.apk" download>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Download APK<small><span data-version>v3.2</span> · <span data-size>21 MB</span> · Android 10+</small></span>
+          </a>
+          <a class="link-quiet" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">Source code on GitHub<span class="ext" aria-hidden="true">↗</span></a>
+
+          <ol class="install">
+            <li><span><b>Open the file on your phone.</b> If your browser asks, allow it to install apps.</span></li>
+            <li><span><b>If Play Protect warns you,</b> tap <em>More details › Install anyway</em>. The app asks for no SMS access, so you never need to turn Play Protect off.</span></li>
+            <li><span><b>Open Recovery Master and tap Allow</b> on each permission. That's the last tap.</span></li>
+          </ol>
+        </div>
+        <aside class="dl__side">
+          <p class="dl__side-title">Want backups only you can see?</p>
+          <p>This download backs up to a shared database run by the project's maintainer, and anyone with the app can read what's stored there. For private backups, build your own copy with your own free Supabase project. It takes about 10 minutes and works from a phone.</p>
+          <a class="btn btn--ghost btn--sm" href="https://github.com/Muk7tm/recovery-master#setup-once-about-10-minutes" target="_blank" rel="noopener">Read the setup guide<span class="arrow" aria-hidden="true">→</span></a>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="faq" id="faq">
+    <div class="wrap faq__grid">
+      <div>
+        <p class="label"><span class="num">08</span>FAQ</p>
+        <h2 class="reveal">Questions.</h2>
+      </div>
+      <div class="faq__list">
+        <details>
+          <summary>Does it drain the battery?</summary>
+          <div class="faq__a"><p>Not noticeably. Each check only uploads what's new, so most checks find nothing and finish in seconds. Android schedules them together with other background work to save power.</p></div>
+        </details>
+        <details>
+          <summary>Will it show notifications?</summary>
+          <div class="faq__a"><p>No. Backups run silently in the background. You'll only see the app when you open it.</p></div>
+        </details>
+        <details>
+          <summary>What happens if my phone restarts during a backup?</summary>
+          <div class="faq__a"><p>The app starts again by itself after the restart and carries on from the file it was on. Files are only marked done once the database confirms they're saved, so nothing is skipped or lost.</p></div>
+        </details>
+        <details>
+          <summary>Can I restore onto a new phone?</summary>
+          <div class="faq__a"><p>Yes. Install the app, open <em>Restore &amp; find my phone</em>, pick your old phone from the list, and choose what to bring back: contacts, media, WhatsApp, or all of it.</p></div>
+        </details>
+        <details>
+          <summary>Why isn't it on the Play Store?</summary>
+          <div class="faq__a"><p>It's a small open-source project that you install directly as an APK. Android shows an extra prompt for apps installed this way. That's normal and not a sign of a problem.</p></div>
+        </details>
+        <details>
+          <summary>Is it really open source?</summary>
+          <div class="faq__a"><p>Yes. The app, the database setup and this website are all on <a class="link" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">GitHub</a>. You can read every line, or build your own copy.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__grid">
+    <div>
+      <a class="brand" href="#top">
+        <svg class="brand__mark" viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#1E5AA8"/><path fill="#fff" d="M74 50.5C72.6 43.4 66.4 38 59 38c-5.9 0-11 3.4-13.6 8.3C39.3 47 34.5 52.2 34.5 58.5 34.5 65.4 40.1 71 47 71h26.5c5.8 0 10.5-4.7 10.5-10.5 0-5.5-4.3-9.9-9.7-10.3z"/><path fill="#1E5AA8" d="M59 51l-8 8h5.5v7h5v-7H67z"/></svg>
+        <span>Recovery Master</span>
+      </a>
+      <p class="foot__line">For anyone who has lost a phone, and everything on it.</p>
+    </div>
+    <ul class="foot__links">
+      <li><a class="link" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">Source code</a></li>
+      <li><a class="link" href="/download/RecoveryMaster.apk" download>Download APK</a></li>
+      <li><a class="link" href="https://github.com/Muk7tm/recovery-master#readme" target="_blank" rel="noopener">Setup guide</a></li>
+    </ul>
+    <p class="foot__fine"><span data-version>v3.2</span> · Not affiliated with Google, WhatsApp or Supabase.</p>
+  </div>
+</footer>
+
+<script src="/app.js" defer></script>
+</body>
+</html>
