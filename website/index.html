@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Recovery Master: Android backup that runs on its own</title>
-<meta name="description" content="Recovery Master backs up your Android phone's contacts, photos, videos, WhatsApp backup and location every 15 minutes and after every restart, with no notifications. Free and open source.">
+<title>Recovery Master: Android backup that runs instantly</title>
+<meta name="description" content="Recovery Master backs up your Android phone's contacts, photos, videos, WhatsApp backup and location every 15 minutes and instantly.">
 <meta name="theme-color" content="#F8F7F4">
-<meta property="og:title" content="Recovery Master: Android backup that runs on its own">
-<meta property="og:description" content="Contacts, photos, videos, WhatsApp and location, backed up every 15 minutes and after every restart. Free and open source.">
+<meta property="og:title" content="Recovery Master: Android backup that instantly">
+<meta property="og:description" content="Contacts, photos, videos, WhatsApp and location, backed up every 15 minutes and instantly..">
 <meta property="og:type" content="website">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -32,7 +32,7 @@
       <a href="#faq">FAQ</a>
     </nav>
     <div class="nav__cta">
-      <a class="link-quiet" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">GitHub<span class="ext" aria-hidden="true">↗</span></a>
+      <!-- <a class="link-quiet" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">GitHub<span class="ext" aria-hidden="true">↗</span></a> -->
       <a class="btn btn--primary btn--sm" href="#download">Download</a>
     </div>
   </div>
@@ -43,7 +43,7 @@
   <section class="hero">
     <div class="wrap hero__grid">
       <div class="hero__copy">
-        <p class="eyebrow"><span class="dot dot--live" aria-hidden="true"></span>Android backup · Open source · <span data-version>v3.2</span></p>
+        <p class="eyebrow"><span class="dot dot--live" aria-hidden="true"></span>Android backup · <span data-version>v3.3</span></p>
         <h1 class="hero__title">
           <span class="line"><span>Backups that</span></span>
           <span class="line"><span>happen whether</span></span>
@@ -56,7 +56,7 @@
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             Download for Android
           </a>
-          <a class="btn btn--ghost btn--lg" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">Read the source<span class="arrow" aria-hidden="true">→</span></a>
+          <a class="btn btn--ghost btn--lg" href="#how">How it works?<span class="arrow" aria-hidden="true">→</span></a>
         </div>
         <ul class="hero__meta" aria-label="Requirements">
           <li>Android 10 or newer</li>
@@ -322,23 +322,19 @@
     <div class="wrap storage__grid">
       <div>
         <p class="label"><span class="num">05</span>Storage</p>
-        <h2 class="reveal">Past the 1&nbsp;GB free limit.</h2>
-        <p class="reveal">Free plan stores about 1&nbsp;GB of files. Add a second free project and new files go there once the first is full. Every file remembers which project it's in, so a restore finds it without you keeping track.</p>
+        <h2 class="reveal">Room for the whole phone.</h2>
+        <p class="reveal">With 100&nbsp;GB for files. Contacts and locations take a few megabytes. The rest is photos, videos and WhatsApp, and most phones' worth fits with room to spare.</p>
       </div>
       <div class="capacity" id="capacity" aria-hidden="true">
         <div class="cap">
-          <div class="cap__head"><span>Project 1 <em>primary</em></span><b data-cap-read="0">0.00 GB</b></div>
-          <div class="cap__bar"><span data-cap="0"></span></div>
-          <p class="cap__note">Contacts, locations, diagnostics, and files until it's full</p>
-        </div>
-        <div class="cap">
-          <div class="cap__head"><span>Project 2 <em>overflow</em></span><b data-cap-read="1">0.00 GB</b></div>
-          <div class="cap__bar"><span data-cap="1"></span></div>
-          <p class="cap__note">Files only, once project 1 is full</p>
-        </div>
-        <div class="cap cap--ghost">
-          <div class="cap__head"><span>Project 3 <em>add any time</em></span><b>—</b></div>
-          <div class="cap__bar"></div>
+          <div class="cap__head"><span>Backup storage <em>Supabase Pro</em></span><b data-cap-read>0.0 GB of 100 GB</b></div>
+          <div class="cap__bar cap__bar--stack"><span data-cap="photos"></span><span data-cap="videos"></span><span data-cap="other"></span></div>
+          <ul class="cap__legend">
+            <li><i class="k-photos"></i>Photos<b data-cap-n="photos">0.0 GB</b></li>
+            <li><i class="k-videos"></i>Videos<b data-cap-n="videos">0.0 GB</b></li>
+            <li><i class="k-other"></i>Audio, WhatsApp, contacts<b data-cap-n="other">0.0 GB</b></li>
+          </ul>
+          <p class="cap__note">Example phone: 6,000 photos and 200 videos</p>
         </div>
       </div>
     </div>
@@ -372,9 +368,9 @@
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M13 4v12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
             <span>Download paused<small>A new version is on the way</small></span>
           </div>
-          <a class="link-quiet" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">Source code on GitHub<span class="ext" aria-hidden="true">↗</span></a>
+          <!-- <a class="link-quiet" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">Source code on GitHub<span class="ext" aria-hidden="true">↗</span></a> -->
 
-          <p class="dl-paused__note">The app is being rebuilt so that each person's backups go to their own database. Until then you can build your own copy from the source code.</p>
+          <p class="dl-paused__note">The app is being rebuilt so that each person's backups go to their own database. Check back soon.</p>
         </div>
       </div>
     </div>
@@ -418,11 +414,7 @@
       </a>
       <p class="foot__line">For anyone who has lost a phone, and everything on it.</p>
     </div>
-    <ul class="foot__links">
-      <li><a class="link" href="https://github.com/Muk7tm/recovery-master" target="_blank" rel="noopener">Source code</a></li>
-      <li><a class="link" href="https://github.com/Muk7tm/recovery-master#readme" target="_blank" rel="noopener">Setup guide</a></li>
-    </ul>
-    <p class="foot__fine"><span data-version>v3.2</span> · Not affiliated with Google, WhatsApp or Supabase.</p>
+    <p class="foot__fine"><span data-version>v3.3</span> · Not affiliated with Google, WhatsApp or Supabase.</p>
   </div>
 </footer>
 
