@@ -553,3 +553,9 @@ summary:hover { color: var(--blue); }
   .btn--xl svg { animation: none; }
 }
 @keyframes fadeIn { from { opacity: 0; } }
+
+/* ---------- download paused ---------- */
+.dl-paused { background: var(--paper); border-color: var(--line-2); color: var(--ink-2); cursor: default; }
+.dl-paused svg { animation: none; }
+.dl-paused small { opacity: 1; color: var(--muted); }
+.dl-paused__note { margin-top: 20px; max-width: 520px; color: var(--ink-2); }
